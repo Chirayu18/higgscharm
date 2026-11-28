@@ -21,8 +21,9 @@ lxplus branches, with no uncommitted files imported. The canonical baseline chec
 is `/afs/cern.ch/user/c/cgupta/higgscharm_thomas/higgscharm_thomas_new/higgscharm`;
 `/eos/user/c/cgupta/higgscharm` is an output root, not that git checkout. The laptop
 `~/higgscharm` on `NewWorkflows` is older. Do not run historical QUICKSTART v11 commands
-as though they reproduce current A/B results; in particular `make_combine_inputs_v2.py`
-and `drive_combine.py` are empty at the inspected baseline.
+as though they reproduce current A/B results. `make_combine_inputs_v2.py` and
+`drive_combine.py` now contain code, but `drive_combine.py` hardcodes mass 120;
+do not use it to reproduce the historical limits or the new route.
 
 To reproduce the saved nominal result, make a **separate checkout** at the full
 `5b25295...` SHA **from the CERN source repository** (that historical SHA is not
@@ -386,8 +387,30 @@ metadata, direct-versus-stored template count/sumw2 parity, no-tag boundary migr
 A/B masks/full-generated sums, one SR and model-signature compatibility. No production,
 training, fit or physics closure is established by these software tests.
 
-The legacy-slim training reader and full-systematics offline scorer are not built in
-this revision. Run 2 cards, external theory/c-tag inputs and negrw closure remain separate work.
+The schema-3 reader, frozen-inventory manifest builder, fold splitter, held-out offline
+scorer and guarded b-hive training job generator are now included. See
+`scripts/mva/build_slim_input_manifest.py`, `split_slim.py`,
+`bhive_slim_training_jobs.py` and `scripts/combine/score_slim.py`. Train A and B
+separately. The production path refuses incomplete partitions, missing object shifts,
+wrong input/model bindings and diagnostic models. hDamp uses separate scoring with
+`--score_only --nominal_workflow hww_legacy_slim_ab`.
+
+Use `scripts/combine/prescriptions/legacy_slim_nocjet_v1.yaml` explicitly for this
+route: signal scale variations retain rate and shape; the approved background set
+is shape-only. The older policy below is historical.
+
+Worker-reported validation at `3c2720a`: 62 tests pass, one skipped, in a clean CERN
+container clone; saved log:
+`/eos/user/c/cgupta/HToWW/noctag_slimfw_20261129/dev/tests_3c2720a.log`.
+The synthetic arm-A smoke run completed five-fold CPU training, ONNX export
+(maximum torch/ONNX difference <=1.5e-7), production-mode registration, scoring and
+ROOT/card writing. These are synthetic software checks; no real no-tag model, card
+or limit exists as of the worker handoff. Arm B has split/scoring/card tests but
+no full training smoke. The real pilot is incomplete and correctly fails training
+coverage. Do not use the dirty shared b-hive checkout: pin clean PR1 head
+`4fef173607b88c4b9294a565a07f2c97360e8a0d`.
+
+Run 2 cards, external theory/c-tag inputs and negrw closure remain separate work.
 The retained tt treatment and negrw v2 choice above are settled for this route. The candidate
 `prescriptions/legacy_slim.yaml` predates the clarified background-only scale scope;
 do not adopt it unchanged as a final policy. hDamp alternatives cover dilepton tt,
