@@ -38,20 +38,29 @@ def physics_scales(source, routeb, arm, lumi):
     return scales
 
 
-def prepare_split(sources, cfg, routeb, arm, output, k=5, luminosities=None):
+def prepare_split(sources, cfg, routeb, arm, output, k=5, luminosities=None, alternative_names=None):
     check_label_order(cfg)
+    excluded = {'data_rows': 0}
     if arm not in ('A', 'B') or not routeb.defer_selection:
         raise ValueError('Choose A or B on inclusive slim inputs')
     tables, paths = [], []
+    from scripts.combine.alternative_templates import alternative_sample_names
+    alternatives = alternative_sample_names(cfg.combine) | set(alternative_names or ())
+    if len({s.year for s in sources}) != len(sources):
+        raise ValueError('One slim source per era')
     for source in sources:
-        if any('hdamp' in s.lower() for s in source.output['samples']):
-            raise ValueError('Alternative hDamp samples must not enter nominal training')
+        bad = sorted(s for s in source.output['samples'] if 'hdamp' in s.lower() or s in alternatives)
+        if bad:
+            raise ValueError(f'Alternative samples must not enter nominal training: {bad}')
         scales = physics_scales(source, routeb, arm,
                   load_lumi(source.year) if luminosities is None else luminosities[source.year])
         selected = []
         raw, corrected = {}, {}
         for table, md, applied in source.tables(routeb, arm, nominal_only=True):
-            if sample_kind(md['sample'], source.datasets[md['sample']]) == 'data' or not len(table):
+            if sample_kind(md['sample'], source.datasets[md['sample']]) == 'data':
+                excluded['data_rows'] += len(table)
+                continue
+            if not len(table):
                 continue
             if np.any(table['label'].to_numpy() < 0):
                 raise ValueError('Unlabelled MC in supervised input')
@@ -72,11 +81,21 @@ def prepare_split(sources, cfg, routeb, arm, output, k=5, luminosities=None):
             paths.append(md['path'])
     if not tables:
         raise ValueError('No nominal supervised slim rows')
+    keys = {(s.feature_hash, s.selection_hash, s.negrw_hash, s.routeb_provenance, s.folds) for s in sources}
+    if len(keys) != 1 or k != sources[0].folds:
+        raise ValueError('Slim sources disagree on features/selection/negrw/stitching/folds')
     first = tables[0][1].schema.metadata
     metadata = [(first[b'features_hash'], first[b'selection_hash'], first[b'folds'])]
     info = write_split(tables, metadata, paths, output, k)
+    first = sources[0]
     info.update(source_mode='legacy_slim', legacy_slim_schema_version=3, signal_arm=arm,
-                eras=[s.year for s in sources], negrw_policy='already applied; no rescoring')
+                eras=sorted(s.year for s in sources), negrw_policy='already applied; no rescoring',
+                classes=list(cfg.combine['classes']),
+                slim_provenance=dict(features_hash=first.feature_hash, selection_hash=first.selection_hash,
+                                     negrw_model_sha256=first.negrw_hash, routeb_stitching=first.routeb_provenance,
+                                     required_object_shifts={s.year: s.required_shifts for s in sources},
+                                     markers={s.year: s.marker_count for s in sources}),
+                excluded_rows=excluded)
     info['weight_column']['definition'] = 'schema-3 corrected nominal weight * full-generated physics scale * sample/era selected-yield negrw renormalization'
     (Path(output) / 'split_manifest.json').write_text(json.dumps(info, indent=2) + '\n')
     return info
@@ -92,6 +111,7 @@ def main():
     p.add_argument('--output', required=True)
     p.add_argument('--exclusions')
     p.add_argument('--fileset_json', help='JSON map era -> frozen fileset JSON path')
+    p.add_argument('--card_policy', help='card policy whose alternative samples must stay out of training')
     a = p.parse_args()
     if a.folds < 3 or len(set(a.eras)) != len(a.eras):
         p.error('Use at least 3 folds and distinct eras')
@@ -110,7 +130,12 @@ def main():
         check_dataset_coverage(a.workflow, era, mc, source.output['execution_checks']['files'],
                                exclusions.get(era, {}), filesets.get(era))
         sources.append(source)
-    info = prepare_split(sources, cfg, routeb, a.arm, a.output, a.folds)
+    alternatives = None
+    if a.card_policy:
+        from scripts.combine.template_prescriptions import load_card_policy
+        from scripts.combine.alternative_templates import alternative_sample_names
+        alternatives = alternative_sample_names(load_card_policy(cfg, a.card_policy).combine)
+    info = prepare_split(sources, cfg, routeb, a.arm, a.output, a.folds, alternative_names=alternatives)
     info.update(workflow=a.workflow, exclusions=exclusions,
                 input_manifest_sha256=hashlib.sha256(Path(a.input_manifest).read_bytes()).hexdigest())
     (Path(a.output) / 'split_manifest.json').write_text(json.dumps(info, indent=2) + '\n')

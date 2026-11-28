@@ -1,0 +1,21 @@
+# Card policy for the no-c-tag single-SR legacy-slim A/B route (schema 3).
+# Scale scope: QCD-scale variations shape-only for the earlier V2 background set
+# only (higgsbkg, st, diboson, vjets). Chirayu, 17 Nov 2026, inline reply in the
+# vault legacy-slim preparation note: "Earlier v2 background set. Note this that
+# we use shape only scales for background". V2 membership: 12 Nov higgs-scale
+# variants (V1 higgsbkg; V2 also st/diboson/vjets). H+c signal is NOT shape-only.
+# tt keeps the retained 2026-11-28 treatment from the workflow: free rateParam,
+# no_theory [tt] (scale/PS suppressed), no luminosity term; top_pt kept.
+# No rate constraint, cross section or correlation is added here.
+alternative_samples:
+  tt_hdamp:
+    process: tt
+    # Only the dilepton component has supplied hDamp samples. Other tt retained.
+    nominal_samples: [TTto2L2Nu]
+    samples:
+      Up: [TTto2L2Nu_Hdamp418]
+      Down: [TTto2L2Nu_Hdamp158]
+shape_only_systematics:
+  scalevar_muR: [higgsbkg, st, diboson, vjets]
+  scalevar_muF: [higgsbkg, st, diboson, vjets]
+  scalevar_muR_muF: [higgsbkg, st, diboson, vjets]

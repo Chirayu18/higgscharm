@@ -15,7 +15,7 @@ from coffea.util import save
 
 from analysis.features.hww import FEATURES, event_folds
 from analysis.sinks.hww import labels, make_templates, channel_layout
-from analysis.sinks.slim_inputs import SlimInputs
+from analysis.sinks.slim_inputs import SlimInputs, required_object_shifts
 from analysis.sinks.slim_weights import apply_negrw
 from analysis.stitching.hplusc_routeb import RouteBConfig, chunk_sums
 from analysis.stitching.routeb_io import record_payload
@@ -27,11 +27,17 @@ YEAR = '2022postEE'
 CLASSES = ['hplusc', 'higgsbkg', 'tt', 'st', 'diboson', 'vjets']
 
 
+def production_meta(arm):
+    return {'training_data': {'signal_arm': arm, 'source_mode': 'legacy_slim', 'legacy_slim_schema_version': 3,
+                              'eras': [YEAR], 'split_eras': [YEAR], 'routeb_stitching': 'r',
+                              'slim_input_manifest_sha256': 'i', 'split_manifest_sha256': 'sm'}}
+
+
 class Scorer:
     folds = 5
     manifest_hash = 'm'
     def __init__(self, arm):
-        self.meta = {'training_data': {'signal_arm': arm}}
+        self.meta = production_meta(arm)
         self.seen = []
     def score(self, x, events):
         self.seen.extend(event_folds(events).tolist())
@@ -39,14 +45,14 @@ class Scorer:
         return np.eye(6)[winner] * .7 + .05
 
 
-class SlimPipeline(unittest.TestCase):
+class SlimFixture(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(); self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
         self.route = RouteBConfig.from_block({'4FS':['sig4'], '3FS':['sig3'], 'defer_selection':True})
         groups = {c:[c] for c in CLASSES}
         self.cfg = SimpleNamespace(event_selection={'categories':{'base':[]}},
-            corrections_config={'event_weights':{'hpluscFSShape':['sig4']}},
+            corrections_config={'event_weights':{'hpluscFSShape':['sig4']},'object':['jet'],'object_shifts':True},
             negrw={'model':'unused','datasets':['vjets']}, mva={'labels':{'process_groups':groups}},
             combine={'classes':CLASSES,'channels':{'SR_hplusc':'hplusc',**{'CR_'+c:c for c in CLASSES[1:]}},
                      'signal':'hplusc','binning':{'edges':[0.,.7,1.]},'shape_systematics':['shape1'],
@@ -56,17 +62,20 @@ class SlimPipeline(unittest.TestCase):
                            'xsec':.0016626 if c=='hplusc' else 2.}
                          for s,c in [('sig4','hplusc'),('sig3','hplusc')]+[(c,c) for c in CLASSES[1:]]+[('zero','st'),('enter','st')]}
         self.datasets['data']={'era':'E','process':'Data','xsec':'None'}
-        self.inventory={'workflow':'slim','coffea':[],'parquets':[],'expected_partitions':[]}
+        self.shifts=required_object_shifts(self.cfg,YEAR)
+        self.inventory={'workflow':'slim','coffea':[],'parquets':[],'expected_partitions':[],
+                        'required_object_shifts':{YEAR:list(self.shifts)}}
         self.paths = {}
         for sample,ds in self.datasets.items():
             chunk=sample+'-chunk'; lfn='/store/'+sample+'.root'
             counts={}
-            for shift in ['nominal','CMS_scale_jUp','CMS_scale_jDown']:
-                n=0 if sample=='zero' or (sample=='enter' and shift=='nominal') or (sample=='sig4' and shift=='CMS_scale_jDown') else 10
+            for shift in ['nominal']+self.shifts:
+                n=0 if (sample=='zero' or (sample=='enter' and shift=='nominal') or (sample=='sig4' and shift=='CMS_scale_j_2022Down')
+                        or shift not in ('nominal','CMS_scale_j_2022Up','CMS_scale_j_2022Down')) else 10
                 counts[shift]=n
                 if not n:continue
                 event=np.arange(n,dtype=np.uint64)
-                d={k:np.full(n,2. if shift=='CMS_scale_jUp' else 1.,dtype=np.float32) for k in FEATURES}
+                d={k:np.full(n,2. if shift=='CMS_scale_j_2022Up' else 1.,dtype=np.float32) for k in FEATURES}
                 weight=np.array([2.,-1.]*5)
                 d.update(event=event,run=np.ones(n,dtype=np.int64),luminosityBlock=np.ones(n,dtype=np.int64),
                          fold=event_folds(event),weight_nominal=weight,sample=[sample]*n,process=[ds['process']]*n)
@@ -104,6 +113,9 @@ class SlimPipeline(unittest.TestCase):
     def source(self):
         return SlimInputs(self.inventory,'slim',YEAR,self.cfg,self.datasets,'f','s','n','r')
 
+
+class SlimPipeline(SlimFixture):
+
     def test_folds_arm_selection_data_exclusion_and_zero_markers(self):
         for arm in ['A','B']:
             info=prepare_split([self.source()],self.cfg,self.route,arm,self.root/arm,luminosities={YEAR:100.})
@@ -129,13 +141,13 @@ class SlimPipeline(unittest.TestCase):
 
     def test_all_shifts_template_and_negrw_normalization_parity(self):
         source=self.source();models=Scorer('B')
-        out,report=score_slim(source,arm_config(self.cfg,'B'),self.route,'B',models)
+        out,report=score_slim(source,arm_config(self.cfg,'B'),self.route,'B',models,input_manifest_sha256='i')
         self.assertEqual(out['provenance']['mode'],{'run'})
         self.assertEqual(set(models.seen),set(range(5)))
         self.assertNotIn(FS_SHAPE+'Up',out['samples']['sig4']['templates']['base'])
         self.assertIn('nominal',out['samples']['enter']['templates']['base'])
         self.assertTrue(all(v.sum()==0 for v in out['samples']['enter']['templates']['base']['nominal']['counts'].values()))
-        for shift in ['nominal','CMS_scale_jUp','CMS_scale_jDown']:
+        for shift in ['nominal','CMS_scale_j_2022Up','CMS_scale_j_2022Down']:
             table=pq.read_table(self.paths['vjets',shift]);weights=table['signed_weight_nominal'].to_numpy()
             x=np.column_stack([table[k].to_numpy() for k in FEATURES]);scores=Scorer('B').score(x,table['event'].to_numpy())
             direct=make_templates(scores,CLASSES,self.cfg.combine['channels'],[0.,.7,1.],{'nominal':weights},
@@ -147,12 +159,12 @@ class SlimPipeline(unittest.TestCase):
                     a,b=normalize_record(rec),normalize_record(actual[key])
                     np.testing.assert_allclose(a[ch][0],b[ch][0]);np.testing.assert_allclose(a[ch][1],b[ch][1])
         self.assertEqual(out['samples']['sig4']['sumw'],10.)
-        self.assertEqual(out['samples']['sig4']['selected_events_by_shift']['CMS_scale_jDown'],0)
+        self.assertEqual(out['samples']['sig4']['selected_events_by_shift']['CMS_scale_j_2022Down'],0)
 
     def test_root_card_readback_both_arms(self):
         import uproot
         for arm in ['A','B']:
-            cfg=arm_config(self.cfg,arm);out,_=score_slim(self.source(),cfg,self.route,arm,Scorer(arm))
+            cfg=arm_config(self.cfg,arm);out,_=score_slim(self.source(),cfg,self.route,arm,Scorer(arm),input_manifest_sha256='i')
             with patch('scripts.combine.build_cards_from_templates.get_dataset_config',return_value=self.datasets), \
                  patch('scripts.combine.build_cards_from_templates.load_lumi',return_value=100.):
                 card=write_cards(out,cfg,self.route,arm,YEAR,self.root/('cards'+arm),{})
@@ -167,7 +179,7 @@ class SlimPipeline(unittest.TestCase):
 
     def test_missing_duplicate_corrupt_and_wrong_model_inputs_refused(self):
         original=deepcopy(self.inventory)
-        self.inventory['parquets'].remove(str(self.paths['vjets','CMS_scale_jUp']))
+        self.inventory['parquets'].remove(str(self.paths['vjets','CMS_scale_j_2022Up']))
         with self.assertRaisesRegex(ValueError,'row coverage'):self.source()
         self.inventory=deepcopy(original);self.inventory['coffea'].append(self.inventory['coffea'][0])
         with self.assertRaisesRegex(ValueError,'duplicate'):self.source()
@@ -179,7 +191,7 @@ class SlimPipeline(unittest.TestCase):
         pq.write_table(t.set_column(t.schema.get_field_index('weight_nominal'),'weight_nominal',pa.array([99.]*10)),path)
         with self.assertRaisesRegex(ValueError,'weight contract'):list(self.source().tables(self.route,'A'))
         pq.write_table(t,path)
-        with self.assertRaisesRegex(ValueError,'signal arm'):score_slim(self.source(),self.cfg,self.route,'A',Scorer('B'))
+        with self.assertRaisesRegex(ValueError,'signal arm'):score_slim(self.source(),self.cfg,self.route,'A',Scorer('B'),input_manifest_sha256='i')
         md=dict(t.schema.metadata);md[b'negrw_model_sha256']=b'other'
         pq.write_table(t.replace_schema_metadata(md),path)
         with self.assertRaisesRegex(ValueError,'negrw_model_sha256'):self.source()

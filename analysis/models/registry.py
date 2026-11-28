@@ -8,7 +8,7 @@ from analysis.features.hww import FEATURES, event_folds
 
 class FoldModels:
     def __init__(self, manifest, features_hash, selection_hash, classes, folds=5,
-                 allow_diagnostic=False, year=None):
+                 allow_diagnostic=False, year=None, slim_arm=None):
         self.path = Path(manifest).resolve()
         self.meta = yaml.safe_load(self.path.read_text())
         m = self.meta
@@ -31,6 +31,13 @@ class FoldModels:
             # Neither hash contains the era: refuse to score an era the model never saw.
             if year is not None and year not in provenance['eras']:
                 raise ValueError(f'Model trained on eras {provenance["eras"]}; refusing to score {year}')
+        # Legacy-slim models (inclusive A/B trees) score only through score_slim with
+        # their own signal arm; inline RUN on another workflow is refused.
+        trained_slim = m.get('training_data', {}).get('source_mode') == 'legacy_slim'
+        if trained_slim != (slim_arm is not None):
+            raise ValueError('Legacy-slim models are scored only by score_slim.py, and score_slim only with them')
+        if trained_slim and m['training_data'].get('signal_arm') != slim_arm:
+            raise ValueError(f'Model signal arm {m["training_data"].get("signal_arm")} differs from {slim_arm}')
         records = m.get('models', [])
         if len(records) != folds or {x['fold'] for x in records} != set(range(folds)):
             raise ValueError('Exactly one model for each held-out fold is required')

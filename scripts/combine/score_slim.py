@@ -27,7 +27,7 @@ from analysis.stitching.hplusc_routeb import RouteBConfig
 from analysis.workflows.config import WorkflowConfigBuilder
 from scripts.combine.build_cards_from_templates import (
     configure_era, make_process_hists, finalize_templates, write_root, write_data_obs,
-    write_datacard, negrw_identity, merge_outputs, validate_alternative_inputs,
+    write_datacard, negrw_identity, merge_outputs,
 )
 from scripts.combine.template_prescriptions import load_card_policy
 
@@ -38,7 +38,10 @@ def arm_config(config, arm):
     cfg = deepcopy(config)
     shapes = cfg.combine['shape_systematics']
     if arm == 'A':
-        if cfg.corrections_config['event_weights'].get('hpluscFSShape') and FS_SHAPE not in shapes:
+        # A = all central 4FS with the approved 3FS/4FS scheme shape nuisance; it is required.
+        if not cfg.corrections_config['event_weights'].get('hpluscFSShape'):
+            raise ValueError('Arm A requires the configured hpluscFSShape (xsec_hplusc_3FS_4FS) weight')
+        if FS_SHAPE not in shapes:
             shapes.append(FS_SHAPE)
     elif arm == 'B':
         cfg.combine['shape_systematics'] = [s for s in shapes if s != FS_SHAPE]
@@ -47,11 +50,38 @@ def arm_config(config, arm):
     return cfg
 
 
-def score_slim(source, cfg, routeb, arm, models):
-    if models.meta.get('training_data', {}).get('signal_arm') != arm:
+def check_model_binding(models, arm, source, nominal_routeb_provenance=None, input_manifest_sha256=None):
+    """A slim model scores only its own signal arm, eras and slim input provenance.
+
+    Diagnostic manifests (registry --allow_diagnostic_model) still need the arm;
+    their outputs are flagged diagnostic in provenance so they cannot be merged
+    with production outputs."""
+    td = models.meta.get('training_data', {})
+    if td.get('signal_arm') != arm:
         raise ValueError('Model training signal arm differs or is missing; register slim training provenance')
     if models.folds != source.folds:
         raise ValueError('Scoring fold count differs from slim inputs')
+    if models.meta.get('diagnostic_only', False):
+        return True
+    if td.get('source_mode') != 'legacy_slim' or td.get('legacy_slim_schema_version') != 3:
+        raise ValueError('Production slim scoring needs a model trained from schema-3 legacy-slim folds')
+    if source.year not in td.get('split_eras', []) or sorted(td.get('split_eras', [])) != sorted(td.get('eras', [])):
+        raise ValueError(f'Model split eras {td.get("split_eras")} do not cover {source.year}')
+    expected = source.routeb_provenance if source.routeb_provenance is not None else nominal_routeb_provenance
+    if td.get('routeb_stitching') != expected:
+        raise ValueError('Model was trained with different A/B stitching provenance')
+    if source.routeb_provenance is not None and (not input_manifest_sha256
+                                                 or td.get('slim_input_manifest_sha256') != input_manifest_sha256):
+        # Nominal trees must be the very inventory the folds were split from.
+        raise ValueError('Model was trained from a different slim input manifest')
+    if not td.get('split_manifest_sha256'):
+        raise ValueError('Model lacks its split manifest hash')
+    return False
+
+
+def score_slim(source, cfg, routeb, arm, models, nominal_routeb_provenance=None, input_manifest_sha256=None):
+    """cfg must already be arm_config(cfg, arm)."""
+    diagnostic = check_model_binding(models, arm, source, nominal_routeb_provenance, input_manifest_sha256)
     output = deepcopy(source.output)
     selected, scored = Counter(), 0
     category = next(iter(cfg.event_selection['categories']))
@@ -101,10 +131,34 @@ def score_slim(source, cfg, routeb, arm, models):
     output['provenance'] = dict(mode={'run'}, year={source.year},
         features_hash={source.feature_hash}, selection_hash={source.selection_hash}, folds={source.folds},
         model_manifest_hash={models.manifest_hash}, negrw_model_sha256={source.negrw_hash},
-        routeb_stitching={source.routeb_provenance}, signal_arm={arm},
+        signal_arm={arm}, diagnostic_model={diagnostic},
         source_mode={'legacy_slim'}, legacy_slim_schema_version={3}, negrw_policy={'applied_to_weights'})
+    if source.routeb_provenance is not None:
+        output['provenance']['routeb_stitching'] = {source.routeb_provenance}
     return output, dict(markers=source.marker_count, parquets=len(source.paths), scored_rows=scored,
                         selected_rows={s: e['selected_events_by_shift'] for s, e in output['samples'].items()})
+
+
+ALTERNATIVE_KEYS = ('mode', 'year', 'features_hash', 'selection_hash', 'folds', 'model_manifest_hash',
+                    'negrw_model_sha256', 'signal_arm', 'diagnostic_model', 'source_mode',
+                    'legacy_slim_schema_version', 'negrw_policy')
+
+
+def validate_slim_alternative(nominal, alternative, cfg, year, fileset_json=None):
+    """Alternative (hDamp) slim scores: same model/arm/era/selection/negrw identity.
+
+    The dedicated alternative workflow has no signal samples and no stitching
+    block, so routeb_stitching is the one provenance key not compared."""
+    from scripts.combine.alternative_templates import alternative_sample_names
+    from analysis.processing_checks import check_dataset_coverage
+    expected = alternative_sample_names(cfg.combine)
+    a, n = alternative['provenance'], nominal['provenance']
+    bad = [k for k in ALTERNATIVE_KEYS if a.get(k) is None or a.get(k) != n.get(k)]
+    if not expected or bad or 'routeb_stitching' in a:
+        raise ValueError(f'Alternative and nominal slim provenance differ: {bad}')
+    return check_dataset_coverage('', year, set(alternative['samples']),
+                                  alternative['execution_checks']['files'],
+                                  fileset_json=fileset_json, expected=expected)
 
 
 def write_cards(output, cfg, routeb, arm, year, dest, policy, not_applicable=None, alternative=None):
@@ -153,34 +207,49 @@ def main():
     p.add_argument('--not_applicable')
     p.add_argument('--exclusions')
     p.add_argument('--fileset_json')
+    p.add_argument('--nominal_workflow', help='for alternative-only workflows: the A/B workflow of the model')
     a = p.parse_args()
     dest = Path(a.output)
     if dest.exists():
         raise FileExistsError('Refusing to overwrite output: ' + str(dest))
     cfg = load_card_policy(WorkflowConfigBuilder(a.workflow).build_workflow_config(), a.card_policy)
     routeb = RouteBConfig.from_workflow(a.workflow)
-    if routeb is None or not routeb.defer_selection:
+    nominal_routeb = None
+    if routeb is None:
+        # Dedicated alternative workflow (no signal samples): score only, bound to
+        # the stitching provenance of the nominal workflow the model was trained on.
+        if not (a.score_only and a.nominal_workflow):
+            p.error('Workflows without an A/B stitching block need --score_only --nominal_workflow')
+        nominal_routeb = _routeb_provenance(a.nominal_workflow)
+    elif not routeb.defer_selection:
         p.error('Use inclusive schema-3 A/B workflows')
+    if a.allow_diagnostic_model and not str(dest.resolve()).startswith('/tmp/'):
+        p.error('--allow_diagnostic_model writes only under /tmp (isolated software checks)')
+    cfg = arm_config(cfg, a.arm)
     models = FoldModels(a.model_manifest, signature(cfg), selection_signature(cfg),
-                        cfg.combine['classes'], a.folds, a.allow_diagnostic_model, year=a.year)
+                        cfg.combine['classes'], a.folds, a.allow_diagnostic_model, year=a.year, slim_arm=a.arm)
     raw = Path(a.input_manifest).read_bytes()
     source = SlimInputs(json.loads(raw), a.workflow, a.year, cfg, get_dataset_config(a.year),
                          signature(cfg), selection_signature(cfg), negrw_identity(cfg),
-                         _routeb_provenance(a.workflow), a.folds)
+                         _routeb_provenance(a.workflow) if routeb is not None else None, a.folds)
     mc = {s for s in source.output['samples'] if sample_kind(s, source.datasets[s]) == 'mc'}
     coverage = check_dataset_coverage(a.workflow, a.year, mc, source.output['execution_checks']['files'],
                                       load_exclusions(a.exclusions), a.fileset_json)
-    output, counts = score_slim(source, cfg, routeb, a.arm, models)
+    output, counts = score_slim(source, cfg, routeb, a.arm, models, nominal_routeb, hashlib.sha256(raw).hexdigest())
     policy = dict(source_mode='legacy_slim', signal_arm=a.arm, coverage=coverage, counts=counts,
                   input_manifest_sha256=hashlib.sha256(raw).hexdigest(), model_manifest_sha256=models.manifest_hash,
-                  negrw_model_sha256=source.negrw_hash, negrw_policy='already applied; selected-yield renormalization at template merge')
+                  negrw_model_sha256=source.negrw_hash, negrw_policy='already applied; selected-yield renormalization at template merge',
+                  diagnostic_model=bool(models.meta.get('diagnostic_only', False)),
+                  required_object_shifts=source.required_shifts)
     alternative = None
     from scripts.combine.alternative_templates import alternative_sample_names
     if not a.score_only and bool(a.alternative_inputs) != bool(alternative_sample_names(cfg.combine)):
         raise ValueError('Alternative configuration and --alternative_inputs must be supplied together')
     if a.alternative_inputs:
         alternative = merge_outputs(a.alternative_inputs)
-        policy['alternative_coverage'] = validate_alternative_inputs(output, alternative, cfg, a.year, a.fileset_json)
+        policy['alternative_coverage'] = validate_slim_alternative(output, alternative, cfg, a.year, a.fileset_json)
+        policy['alternative_inputs'] = {str(Path(x).resolve()): hashlib.sha256(Path(x).read_bytes()).hexdigest()
+                                        for x in a.alternative_inputs}
     na = yaml.safe_load(Path(a.not_applicable).read_text()) if a.not_applicable else {}
     dest.mkdir(parents=True)
     save(output, str(dest/'scored.coffea'))

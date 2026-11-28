@@ -11,6 +11,7 @@ from coffea import processor
 from coffea.util import load
 
 from analysis.features.hww import FEATURES, event_folds, matrix
+from analysis.sinks.hww import labels
 from analysis.processing_checks import sample_kind, store_path
 from analysis.processors.base import _dataset_matches
 from analysis.stitching.slim_ab import arm_mask
@@ -18,6 +19,26 @@ from analysis.stitching.slim_ab import arm_mask
 
 def canonical(path):
     return str(Path(str(path).replace('/eos/home-c/cgupta/', '/eos/user/c/cgupta/')).absolute())
+
+
+# Object shifts each correction emits when `object_shifts` is on (MC only). The
+# names are frozen here and in the input inventory: correction code that silently
+# drops a shift (e.g. a missing JES field) must fail coverage, not shrink the card.
+SHIFT_SOURCES = (('jet', ('CMS_scale_j', 'CMS_res_j', 'CMS_met_unclustered')),
+                 ('muon', ('CMS_scale_m', 'CMS_res_m')),
+                 ('electron', ('CMS_scale_e', 'CMS_res_e')),
+                 ('met_phi', ('met_xy',)))
+
+
+def required_object_shifts(cfg, year):
+    """Sorted MC object-shift names the configured corrections must evaluate."""
+    corrections = cfg.corrections_config
+    if not corrections.get('object_shifts'):
+        return []
+    objects = corrections.get('object') or []
+    names = [n for key, group in SHIFT_SOURCES if key in objects
+             and (key != 'electron' or year.startswith('202')) for n in group]
+    return sorted(f'{n}_{year[:4]}{d}' for n in names for d in ('Up', 'Down'))
 
 
 def distinct(paths, what):
@@ -41,9 +62,17 @@ class SlimInputs:
         self.year, self.cfg, self.datasets, self.folds = year, cfg, datasets, folds
         self.feature_hash, self.selection_hash = feature_hash, selection_hash
         self.negrw_hash, self.routeb_provenance = negrw_hash, routeb_provenance
+        if len(cfg.event_selection['categories']) != 1:
+            raise ValueError('Slim trees carry no category key; exactly one category is supported')
+        self.required_shifts = required_object_shifts(cfg, year)
+        frozen = (inventory.get('required_object_shifts') or {}).get(year)
+        if frozen is None or sorted(frozen) != self.required_shifts or len(set(frozen)) != len(frozen):
+            raise ValueError(f'{year}: inventory required_object_shifts {frozen} differ from the '
+                             f'configured corrections {self.required_shifts}; freeze them explicitly')
         self.output = {'samples': {}, 'execution_checks': {'files': {}}}
+        # Coverage is proven per partition marker and shift, never only per sample.
         self.expected, self.actual = Counter(), Counter()
-        self.owners, self.paths = {}, []
+        self.owners, self.paths, self.weight_variations = {}, [], {}
         markers = distinct(inventory['coffea'], 'slim markers')
         specs = {canonical(s['marker']): s for s in inventory['expected_partitions']}
         if len(specs) != len(inventory['expected_partitions']) or set(specs) != set(markers):
@@ -63,7 +92,9 @@ class SlimInputs:
                          signal_retention='inclusive_4fs_3fs',
                          negrw_model_sha256=negrw_hash, routeb_stitching=routeb_provenance)
             for key, want in wants.items():
-                if out.get('provenance', {}).get(key) != {want}:
+                got = out.get('provenance', {}).get(key)
+                # A workflow without a stitching block records no routeb provenance.
+                if got != ({want} if want is not None else None):
                     raise ValueError(f'{path}: incompatible slim {key}')
             ec = out.get('execution_checks', {})
             if (ec.get('expected_entries') is None or ec['expected_entries'] != ec.get('processed_entries')
@@ -87,17 +118,22 @@ class SlimInputs:
             for chunk in chunks:
                 if (sample, chunk) in self.owners:
                     raise ValueError(f'{sample}: duplicate chunk {chunk}')
-                self.owners[sample, chunk] = lfns
+                self.owners[sample, chunk] = (path, lfns)
             counts = entry.get('selected_events_by_shift', {})
             shifts = entry.get('evaluated_shifts', {})
             if set(counts) != {'nominal', *shifts} or counts['nominal'] != entry.get('selected_events'):
                 raise ValueError(f'{path}: invalid per-shift row accounting')
             if any(set(c) != chunks for c in shifts.values()):
                 raise ValueError(f'{path}: shift not evaluated on every chunk')
+            if sample_kind(sample, datasets[sample]) == 'mc' and sorted(shifts) != self.required_shifts:
+                missing = sorted(set(self.required_shifts) - set(shifts))
+                extra = sorted(set(shifts) - set(self.required_shifts))
+                raise ValueError(f'{path}: object shifts differ from the frozen inventory '
+                                 f'(missing {missing}, unexpected {extra})')
             for shift, count in counts.items():
-                if not isinstance(count, int) or count < 0:
+                if not isinstance(count, int) or isinstance(count, bool) or count < 0:
                     raise ValueError('Invalid selected row count')
-                self.expected[sample, shift] += count
+                self.expected[path, shift] += count
             fields = {k: deepcopy(entry[k]) for k in ('sumw', 'sumw2', 'events_read', 'chunks_read',
                       'chunks', 'selected_events', 'selected_events_by_shift', 'evaluated_shifts', 'routeb_stitch') if k in entry}
             old = self.output['samples'].get(sample)
@@ -121,9 +157,12 @@ class SlimInputs:
                 if md.get(key) != want:
                     raise ValueError(f'{path}: incompatible parquet {key}')
             sample, shift, chunk = md.get('sample'), md.get('shift'), md.get('chunk')
-            if (sample, chunk) not in self.owners or (sample, shift) not in self.expected:
+            if (sample, chunk) not in self.owners:
                 raise ValueError(f'{path}: orphan sample/chunk/shift')
-            if store_path(md.get('source_file', '')) not in self.owners[sample, chunk]:
+            marker, lfns = self.owners[sample, chunk]
+            if (marker, shift) not in self.expected:
+                raise ValueError(f'{path}: orphan sample/chunk/shift')
+            if store_path(md.get('source_file', '')) not in lfns:
                 raise ValueError(f'{path}: source file not in owning partition')
             key = sample, chunk, shift
             if key in keys:
@@ -139,13 +178,20 @@ class SlimInputs:
                 raise ValueError(f'{path}: weight variation metadata differs from columns')
             if shift != 'nominal' and actual_vars:
                 raise ValueError(f'{path}: crossed weight/object variations are unsupported')
-            self.actual[sample, shift] += pf.metadata.num_rows
-            md['path'] = path
+            if shift == 'nominal' and pf.metadata.num_rows:
+                # Every selected nominal chunk of a sample carries the same weight variations.
+                if self.weight_variations.setdefault(sample, actual_vars) != actual_vars:
+                    raise ValueError(f'{path}: weight variations differ between chunks of {sample}')
+            self.actual[marker, shift] += pf.metadata.num_rows
+            md['path'], md['rows'] = path, str(pf.metadata.num_rows)
             self.paths.append((path, md, applied))
-        if any(self.actual[k] != n for k, n in self.expected.items()):
-            raise ValueError(f'Slim row coverage mismatch: expected {dict(self.expected)}, actual {dict(self.actual)}')
+        bad = {k: (n, self.actual[k]) for k, n in self.expected.items() if self.actual[k] != n}
+        if bad or set(self.actual) - set(self.expected):
+            raise ValueError(f'Slim row coverage mismatch (marker, shift): (expected, actual) {bad}')
 
     def tables(self, routeb, arm, nominal_only=False):
+        """Validated (arm-selected) tables. routeb=None only for workflows without
+        signal samples (dedicated alternative workflows); signal rows are refused there."""
         for path, md, applied in self.paths:
             if nominal_only and md['shift'] != 'nominal':
                 continue
@@ -157,8 +203,14 @@ class SlimInputs:
             if not np.all(np.isfinite(matrix(cols))) or not np.array_equal(event_folds(cols['event'], self.folds), cols['fold']):
                 raise ValueError(f'{path}: invalid features/fold identity')
             sample = md['sample']
+            if table.num_rows != int(md['rows']):
+                raise ValueError(f'{path}: row count changed after inventory')
             if set(table['sample'].to_pylist()) != {sample} or set(table['process'].to_pylist()) != {self.datasets[sample]['process']}:
                 raise ValueError(f'{path}: sample/process differs')
+            want = labels(self.datasets[sample]['process'].strip(), self.cfg.mva['labels']['process_groups'], 1)
+            for k, v in want.items():
+                if k not in table.column_names or not np.all(table[k].to_numpy() == v[0]):
+                    raise ValueError(f'{path}: training label {k} differs from the class order')
             weight_names = [k for k in table.column_names if k.startswith('weight_')]
             if any(not np.all(np.isfinite(table[k].to_numpy())) for k in weight_names):
                 raise ValueError(f'{path}: nonfinite weights')
@@ -181,6 +233,12 @@ class SlimInputs:
                         expected = np.abs(table[raw].to_numpy()) * g
                     if not np.allclose(table[k].to_numpy(), expected, rtol=1e-12, atol=1e-12):
                         raise ValueError(f'{path}: negrw already-applied weight contract differs')
+            if routeb is None:
+                signal = self.cfg.mva['labels']['process_groups'].get(self.cfg.combine['signal'], [])
+                if self.datasets[sample]['process'].strip() in signal:
+                    raise ValueError(f'{path}: signal rows need an explicit A/B stitching block')
+                yield table, md, applied
+                continue
             if routeb.scheme_of(sample):
                 for k in ('gen_routeb_cjet_multiplicity', 'routeb_keep'):
                     if k not in table.column_names:

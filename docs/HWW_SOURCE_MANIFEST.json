@@ -180,7 +180,9 @@
     },
     {
       "path": "analysis/models/registry.py",
-      "sha256": "486a02e9c87950f26092ff709ec3a3b39b114f0c8469ae128e4b0312d4590221"
+      "sha256": "db95f6b557295abc26b122f9e8ffae5548fc7dc236576902aa8c50cd7145270a",
+      "source_sha256": "486a02e9c87950f26092ff709ec3a3b39b114f0c8469ae128e4b0312d4590221",
+      "note": "Post-publication schema-3 slim reader/scorer/folds update, 2026-11-29; source_sha256 preserves the CERN baseline hash."
     },
     {
       "path": "analysis/postprocess/build_color_map.py",
@@ -227,6 +229,16 @@
     {
       "path": "analysis/sinks/hww.py",
       "sha256": "a9fdf93df937fcc278eae9b18821c08e4e12524f226dcb121697a5d6707f4461"
+    },
+    {
+      "path": "analysis/sinks/slim_inputs.py",
+      "sha256": "b908dfcc87468b46836ba2b9fe2a4d190b39da64e4d6a36235dd429c0d3ae8df",
+      "note": "New schema-3 slim reader/scorer/folds/registration file or test, 2026-11-28/29; not part of the CERN source replay."
+    },
+    {
+      "path": "analysis/sinks/slim_weights.py",
+      "sha256": "92b7acbc1973b2b8055252193700eea445105c3e778b3563afe4229c667a7b69",
+      "note": "New direct-negrw slim implementation/test, not part of CERN source replay."
     },
     {
       "path": "analysis/stitching/__init__.py",
@@ -437,6 +449,16 @@
       "sha256": "55f51d94a995c0fe707cf2c680cceec7968358e12c33e8676231ffa784d84e3f"
     },
     {
+      "path": "scripts/combine/prescriptions/legacy_slim_nocjet_v1.yaml",
+      "sha256": "4e05de30587603d008e76249b3edac52bb69e46c53d9d7542665f0575d733fea",
+      "note": "New schema-3 slim reader/scorer/folds/registration file or test, 2026-11-28/29; not part of the CERN source replay."
+    },
+    {
+      "path": "scripts/combine/score_slim.py",
+      "sha256": "4988bda94dfeb0eef97e6a20d35227db9af05457a6614f27ac4c3473d80d5fee",
+      "note": "New schema-3 slim reader/scorer/folds/registration file or test, 2026-11-28/29; not part of the CERN source replay."
+    },
+    {
       "path": "scripts/combine/template_prescriptions.py",
       "sha256": "49e874ddbea153ae456d3acb84c05efac51665efe617be4f1e27a7bf9b3af164"
     },
@@ -445,16 +467,30 @@
       "sha256": "8918c33fbbf5709655659d1d66762684e3972124e71d7cc1c216abd23d6faeae"
     },
     {
+      "path": "scripts/mva/build_slim_input_manifest.py",
+      "sha256": "d9e6de9a9c7b4eea1a9f1ecfd3aa1c6bacf3427736e5aaa3a9e8263226d7aed2",
+      "note": "New schema-3 slim reader/scorer/folds/registration file or test, 2026-11-28/29; not part of the CERN source replay."
+    },
+    {
       "path": "scripts/mva/export_fold_onnx.py",
       "sha256": "0420aee4fc831958e271320c8bc47ff1590c1cac361cf657e732f8e0fdebed0c"
     },
     {
       "path": "scripts/mva/register_folds.py",
-      "sha256": "f644f0e7c825321ae2444bbbdb18095e1631368986b79e94e18e3bf574063f65"
+      "sha256": "6f279f6dea9842dce489db8261b71ae9dd92778f057e1c555ea2c632e011b97f",
+      "source_sha256": "f644f0e7c825321ae2444bbbdb18095e1631368986b79e94e18e3bf574063f65",
+      "note": "Post-publication schema-3 slim reader/scorer/folds update, 2026-11-29; source_sha256 preserves the CERN baseline hash."
     },
     {
       "path": "scripts/mva/split_folds.py",
-      "sha256": "e08be50a2591e964d6e8c580bc23139f664fa128c9b140b3bbf38079a05538f2"
+      "sha256": "d3507ee60b0db3c305d2cc78e14582dbdda3500b9712b381d743d86cf977fbb9",
+      "source_sha256": "e08be50a2591e964d6e8c580bc23139f664fa128c9b140b3bbf38079a05538f2",
+      "note": "Post-publication schema-3 slim reader/scorer/folds update, 2026-11-29; source_sha256 preserves the CERN baseline hash."
+    },
+    {
+      "path": "scripts/mva/split_slim.py",
+      "sha256": "57162b6ccec6710869d00bf01dd230ed4f638e762631623520e59d8c29f97051",
+      "note": "New schema-3 slim reader/scorer/folds/registration file or test, 2026-11-28/29; not part of the CERN source replay."
     },
     {
       "path": "scripts/negrw/make_negrw_v2_plots.py",
@@ -495,6 +531,11 @@
     {
       "path": "submit_condor.py",
       "sha256": "3e5d0f664cba4cc19f2508eb6cc5934523e586335ed8a09814fa2ac68d44dc4f"
+    },
+    {
+      "path": "tests/make_onnx_fixture.py",
+      "sha256": "dccca2cec30651c609fa849e6b89547fd77c294f4289bee4e04327cf52c22ac2",
+      "note": "New schema-3 slim reader/scorer/folds/registration file or test, 2026-11-28/29; not part of the CERN source replay."
     },
     {
       "path": "tests/test_allfix.py",
@@ -569,12 +610,14 @@
       "note": "Post-publication direct-negrw slim update; source_sha256 preserves the CERN baseline hash."
     },
     {
-      "path": "tests/test_train_cards.py",
-      "sha256": "d767b54779687d199a9cf39fe373ab395e0320a6787abd4f46b0380172cb5020"
+      "path": "tests/test_slim_framework.py",
+      "sha256": "6ef0f3e7875defeea41d63cc9f0104de30676ef97377a93b97c46ed43f4518c1",
+      "note": "New schema-3 slim reader/scorer/folds/registration file or test, 2026-11-28/29; not part of the CERN source replay."
     },
     {
-      "path": "tests/test_trainrun_blockers.py",
-      "sha256": "25496e7d89394dd7c7b0d954ce633b60cf378a766aac478aa1112ff737061938"
+      "path": "tests/test_slim_negrw.py",
+      "sha256": "7f866d1d66d962e5ece4aa34786a096fec7be83e8a7ab30bb2d5197433f60689",
+      "note": "New direct-negrw slim implementation/test, not part of CERN source replay."
     },
     {
       "path": "tests/test_slim_noctag.py",
@@ -582,14 +625,17 @@
       "note": "New post-publication regression test, not part of the original CERN source replay."
     },
     {
-      "path": "analysis/sinks/slim_weights.py",
-      "sha256": "92b7acbc1973b2b8055252193700eea445105c3e778b3563afe4229c667a7b69",
-      "note": "New direct-negrw slim implementation/test, not part of CERN source replay."
+      "path": "tests/test_slim_pipeline.py",
+      "sha256": "f7ae6faa42a317eca9fb5414d33f48dcb93216e65edb56ba9dd408bccdac7b10",
+      "note": "New schema-3 slim reader/scorer/folds/registration file or test, 2026-11-28/29; not part of the CERN source replay."
     },
     {
-      "path": "tests/test_slim_negrw.py",
-      "sha256": "7f866d1d66d962e5ece4aa34786a096fec7be83e8a7ab30bb2d5197433f60689",
-      "note": "New direct-negrw slim implementation/test, not part of CERN source replay."
+      "path": "tests/test_train_cards.py",
+      "sha256": "d767b54779687d199a9cf39fe373ab395e0320a6787abd4f46b0380172cb5020"
+    },
+    {
+      "path": "tests/test_trainrun_blockers.py",
+      "sha256": "25496e7d89394dd7c7b0d954ce633b60cf378a766aac478aa1112ff737061938"
     }
   ],
   "post_publication_updates": [
