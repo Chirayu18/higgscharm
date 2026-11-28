@@ -1,5 +1,6 @@
 """Adopt negrw during slim writing, with an explicit already-corrected contract."""
 import hashlib
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -9,7 +10,7 @@ import numpy as np
 from sklearn.dummy import DummyClassifier
 from analysis.sinks.slim_weights import apply_negrw
 from analysis.sinks.hww import make_templates, channel_layout
-from tests.test_legacy_slim import SlimRoundtrip
+from tests import test_legacy_slim as slim_support
 
 
 class AppliedSlimNegrw(unittest.TestCase):
@@ -28,6 +29,27 @@ class AppliedSlimNegrw(unittest.TestCase):
         for bad in [np.array([np.nan, 0., 0.]), np.array([2., 0., 0.]), np.zeros(2)]:
             with self.assertRaises(ValueError):apply_negrw(raw, bad, std)
 
+    def test_configured_v2_asset_on_synthetic_features(self):
+        from analysis.workflows.config import WorkflowConfigBuilder
+        cfg = WorkflowConfigBuilder('hww_legacy_slim_ab').build_workflow_config()
+        model = Path(cfg.negrw['model'])
+        if not model.is_file():
+            self.skipTest('configured v2 model asset not readable')
+        self.assertEqual(model.name, 'negrw_models_v2_20261112.joblib')
+        sha = hashlib.sha256(model.read_bytes()).hexdigest()
+        self.assertEqual(sha, 'af53567ccfeddeef94c1fa62b3a6ed3c1285937919ced3f7705c565b819155cb')
+        bundle = joblib.load(model)
+        values = {name: np.linspace(1, 2, 6, dtype=np.float32) for name in bundle['features']}
+        x = np.column_stack([values[name] for name in bundle['features']])
+        probabilities = np.stack([m.predict_proba(x)[:, 1] for m in bundle['models']])
+        expected = 2 * probabilities.mean(axis=0) - 1
+        with tempfile.TemporaryDirectory() as tmp:
+            _, tab, _, weights, _ = slim_support.SlimRoundtrip().sink(
+                Path(tmp), sample='DYto2L_2Jets_50', extra_values=values)
+            np.testing.assert_allclose(tab['negrw_score'].to_numpy(), expected)
+            np.testing.assert_allclose(tab['weight_nominal'].to_numpy(), np.abs(weights.weight()) * expected)
+            self.assertEqual(tab.schema.metadata[b'negrw_model_sha256'].decode(), sha)
+
     def test_nominal_and_object_shift_parquet_and_template_parity(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
@@ -38,7 +60,7 @@ class AppliedSlimNegrw(unittest.TestCase):
             sha = hashlib.sha256(model.read_bytes()).hexdigest()
             for shift in (None, 'CMS_scale_jUp'):
                 with self.subTest(shift=shift):
-                    p, tab, values, weights, _ = SlimRoundtrip().sink(
+                    p, tab, values, weights, _ = slim_support.SlimRoundtrip().sink(
                         tmp / (shift or 'nominal'), shift=shift,
                         sample='DYto2L_2Jets_50', negrw_model=model)
                     md = tab.schema.metadata
@@ -54,6 +76,8 @@ class AppliedSlimNegrw(unittest.TestCase):
                     self.assertIn('lhe_vpt', tab.column_names)
                     if shift is None:
                         self.assertIn('weight_CMS_negrw_vjetsUp', tab.column_names)
+                        self.assertIn('CMS_negrw_vjetsUp', json.loads(md[b'weight_variations']))
+                        self.assertIn('CMS_negrw_vjetsDown', json.loads(md[b'weight_variations']))
                         np.testing.assert_allclose(tab['weight_CMS_negrw_vjetsUp'].to_numpy(), np.abs(weights.weight()) * .8)
                         np.testing.assert_allclose(tab['weight_testUp'].to_numpy(), np.abs(weights.weight('testUp')) * .6)
                     else:

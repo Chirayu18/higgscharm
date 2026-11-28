@@ -376,11 +376,16 @@ schema-2/deferred trees with schema-3/applied trees is not a supported input con
 The downstream reader/scorer must explicitly support this contract; it is not yet
 implemented. New production and no-tag retraining remain necessary.
 
-Verification status of this direct-application update: local arithmetic checks,
-signed-weight preservation, nuisance clipping, double-application rejection, Python
-AST parsing and whitespace pass. The CERN-container score-to-parquet/template tests
-are written but have not run: remote staging was blocked by automatic approval review.
-This local update is not yet pushed to PR #2.
+Verification of the direct-application update: 15/15 focused tests passed in the
+coffea 0.7.30 / Python 3.10 CERN container, using isolated copies of the changed
+modules/configs and the established source for unchanged dependencies. This includes
+actual v2 asset scoring on synthetic features (SHA256
+`af53567ccfeddeef94c1fa62b3a6ed3c1285937919ced3f7705c565b819155cb`),
+nominal/object-shift parquet readback, signed-input preservation, nuisance-column
+metadata, direct-versus-stored template count/sumw2 parity, no-tag boundary migrations,
+A/B masks/full-generated sums, one SR and model-signature compatibility. No production,
+training, fit or physics closure is established by these software tests.
+
 The legacy-slim training reader and full-systematics offline scorer are not built in
 this revision. Run 2 cards, external theory/c-tag inputs and negrw closure remain separate work.
 The retained tt treatment and negrw v2 choice above are settled for this route. The candidate

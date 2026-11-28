@@ -406,7 +406,9 @@ class BaseProcessor(processor.ProcessorABC):
                                       signal_retention="inclusive_4fs_3fs" if self._routeb is not None and self._routeb.defer_selection else "workflow_selected",
                                       shift=shift or "nominal",
                                       chunk=events.behavior["__events_factory__"]._partition_key,
-                                      weight_variations=json.dumps(sorted(weights.variations) if shift is None else []),
+                                      weight_variations=json.dumps(sorted(k[len("weight_"):] for k in arrays
+                                                                         if k.startswith("weight_") and k != "weight_nominal")
+                                                                  if shift is None else []),
                                       negrw_policy="applied_to_weights",
                                       negrw_applied="true" if applied else "false")
             if self._routeb_provenance is not None:

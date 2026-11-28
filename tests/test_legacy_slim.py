@@ -19,7 +19,7 @@ WORKFLOW='hww_legacy_slim_ab'
 SLIM_WORKFLOWS=['hww_legacy_slim_ab','hww_legacy_slim_ab_hdamp','hww_legacy_slim_b','hww_legacy_slim_hdamp']
 
 class SlimRoundtrip(unittest.TestCase):
- def sink(self,path,shift=None,data=False,sample=None,negrw_model=None):
+ def sink(self,path,shift=None,data=False,sample=None,negrw_model=None,extra_values=None):
   p=BaseProcessor(WORKFLOW,'2022postEE','parquet',str(path),mode='legacy_slim')
   p.is_mc=not data
   n=6
@@ -38,6 +38,7 @@ class SlimRoundtrip(unittest.TestCase):
    def __len__(self):return n
   values={k:np.linspace(1,2,n) for k in FEATURES if 'ctag2d' not in k}
   values.update(cjet_cand_cvsl_pnet=np.full(n,.9),cjet_cand_cvsb_pnet=np.full(n,.5),lhe_vpt=np.arange(n,dtype=float))
+  if extra_values:values.update(extra_values)
   if shift:values['met_pt']+=10
   weights=Weights(n);weights.add('test',np.array([1.,-1,2,3,4,5]) if not data else np.ones(n),weightUp=np.full(n,2.),weightDown=np.full(n,.5))
   out={};p._mode_sink(out,Events(),weights,values,'base',shift)
@@ -49,7 +50,7 @@ class SlimRoundtrip(unittest.TestCase):
     p,tab,values,weights,out=self.sink(Path(t)/(shift or 'nominal'),shift)
     md=tab.schema.metadata
     self.assertEqual(md[b'processing_mode'],b'legacy_slim');self.assertEqual(md[b'shift'],(shift or 'nominal').encode())
-    self.assertNotIn('cjet_multiplicity',tab.column_names);self.assertIn('lhe_vpt',tab.column_names)
+    self.assertNotIn('cjet_multiplicity',tab.column_names);self.assertNotIn('lhe_vpt',tab.column_names)
     self.assertNotIn('weight_negrw',tab.column_names)
     np.testing.assert_array_equal(tab['fold'].to_numpy(),event_folds(tab['event'].to_numpy()))
     np.testing.assert_array_equal(tab['event'].to_numpy()[-1:],np.array([2**63+7],dtype=np.uint64))
