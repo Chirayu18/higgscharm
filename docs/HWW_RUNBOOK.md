@@ -73,7 +73,7 @@ frozen campaign inventory for a reproduction, or explicitly generate/approve a n
 one. The workflow negrw model path below must be readable. Restored files are local
 runtime dependencies and must not be added to the publication branch.
 
-For the latest model-independent writer, after environment setup below:
+For the latest event-classifier-independent writer, after environment setup below:
 
 ```bash
 # Preparation only: choose a new absolute ROOT and verify filesets/proxy/quota first.
@@ -309,7 +309,7 @@ are central statistical/rate checks, not full-systematics or a stitching-only ga
 
 At `bf0e75f`, `runner.py -w hww_legacy_slim_ab -y 2022postEE --mode legacy_slim
 --folds 5 --eos --memory 6000 --nfiles 3 --output_root <NEW_ABSOLUTE_ROOT>` prepares
-model-independent shifted trees. The spelling is `legacy_slim`; `--slim_ntuple`
+event-classifier-independent shifted trees. The spelling is `legacy_slim`; `--slim_ntuple`
 does not activate this mode. The separate `hww_legacy_slim_ab_hdamp` workflow carries
 hDamp alternatives. Do not run its deferred inclusive workflow as TRAIN/RUN.
 All four legacy-slim workflows (`hww_legacy_slim_ab`, `_ab_hdamp`, `_b`, `_hdamp`) define one
@@ -356,14 +356,31 @@ is not held pending closure. Closure remains a diagnostic/uncertainty-coverage c
 particularly after the changed no-tag selection and retraining; approval to use the
 model does not establish that the ensemble spread covers modelling bias.
 
-Legacy-slim itself remains model-independent: it stores signed weights and generator
-inputs on every relevant object shift and defers negrw to offline scoring. Applying
-v2 once means `abs(weight) * g_v2` in template filling, followed by the existing
-sample/era yield-normalization prescription; do not multiply it into the stored
-signed weight and then apply it a second time. The model identity must be recorded
-with the scored output. These are approved requirements for the unfinished offline
-scorer, not a claim that this PR has implemented or executed that scorer.
+The direct-application update makes legacy-slim independent of the event classifier,
+but it now requires the configured negrw v2 asset. For the configured DY/W+jets
+samples, the writer scores every selected nominal/object-shift row and writes
+`weight_nominal` and every stored weight variation as `abs(signed_weight) * g_v2`.
+Nominal trees also contain `weight_CMS_negrw_vjetsUp/Down` from clipped ensemble-spread
+variations. `signed_weight_nominal` and corresponding `signed_weight_*` preserve the
+uncorrected inputs; `negrw_score`/`negrw_std` and generator columns remain available
+for closure and replacement studies. The scores are diagnostic columns, not an
+instruction to multiply corrected weights a second time.
 
+Schema version 3 and `negrw_policy=applied_to_weights` distinguish these trees from
+the historical deferred-negrw schema. `negrw_applied` marks whether this sample was
+corrected. Both parquet and coffea provenance record the hash of the actual model
+bytes loaded. Consumers must histogram the corrected weights directly and retain
+the existing sample/era selected-yield normalization, using signed and corrected
+nominal sums. Full-generated sumw bookkeeping remains signed and unchanged. Mixing
+schema-2/deferred trees with schema-3/applied trees is not a supported input contract.
+The downstream reader/scorer must explicitly support this contract; it is not yet
+implemented. New production and no-tag retraining remain necessary.
+
+Verification status of this direct-application update: local arithmetic checks,
+signed-weight preservation, nuisance clipping, double-application rejection, Python
+AST parsing and whitespace pass. The CERN-container score-to-parquet/template tests
+are written but have not run: remote staging was blocked by automatic approval review.
+This local update is not yet pushed to PR #2.
 The legacy-slim training reader and full-systematics offline scorer are not built in
 this revision. Run 2 cards, external theory/c-tag inputs and negrw closure remain separate work.
 The retained tt treatment and negrw v2 choice above are settled for this route. The candidate

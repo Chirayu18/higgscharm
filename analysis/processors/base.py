@@ -154,12 +154,12 @@ class BaseProcessor(processor.ProcessorABC):
                                     "features_hash": {self._feature_hash},
                                     "selection_hash": {self._selection_hash}, "folds": {self.folds}}
             if self.mode == "legacy_slim":
-                output["provenance"]["legacy_slim_schema_version"] = {2 if self._routeb is not None and self._routeb.defer_selection else 1}
+                output["provenance"]["legacy_slim_schema_version"] = {3}
                 output["provenance"]["signal_retention"] = {"inclusive_4fs_3fs" if self._routeb is not None and self._routeb.defer_selection else "workflow_selected"}
-                output["provenance"]["negrw_policy"] = {"deferred_from_generator_inputs"}
+                output["provenance"]["negrw_policy"] = {"applied_to_weights"}
             if self._models:
                 output["provenance"]["model_manifest_hash"] = {self._models.manifest_hash}
-            if self.mode == "run":
+            if self.mode in ("run", "legacy_slim"):
                 # G2 (2026-11-12): identity of the negrw model actually consumed ("disabled" without a negrw
                 # block). Recorded on every RUN chunk, vjets or not, so a merge can refuse mixed models.
                 output["provenance"]["negrw_model_sha256"] = {self._negrw_model_identity()}
@@ -377,13 +377,21 @@ class BaseProcessor(processor.ProcessorABC):
                 for v in ("weight_nominal", *[k for k in arrays if k.startswith("weight_")]):
                     if not np.all(np.isfinite(arrays[v])):
                         raise ValueError(f"{sample}: nonfinite slim weight {v}")
-            # Deferred negrw needs generator inputs on EVERY shift: an event
-            # entering a shifted selection may be absent from nominal.
+            # Adopt the configured negrw model during slim production, on every
+            # object shift. Keep signed weights and generator inputs for closure.
             negrw = self.workflow_config.negrw
-            deferred = self.mode == "legacy_slim" and negrw and _dataset_matches(sample, negrw.get("datasets"))
-            if "weight_negrw" in variables or deferred:
+            applied = bool(self.mode == "legacy_slim" and self.is_mc and negrw
+                           and _dataset_matches(sample, negrw.get("datasets")))
+            if "weight_negrw" in variables or applied:
                 arrays.update({k: v for k, v in variables.items()
                                if k.startswith(("gen", "lhe_", "weight_negrw"))})
+            if applied:
+                from analysis.sinks.slim_weights import apply_negrw
+                g, std = self._score_negrw(negrw, variables)
+                combine = self.workflow_config.combine
+                nuisance = (combine.get("negrw_shape_name", "CMS_negrw_vjets")
+                            if shift is None and combine.get("negrw_uncertainty", True) else None)
+                arrays = apply_negrw(arrays, g, std, nuisance)
             fname = events.behavior["__events_factory__"]._partition_key.replace("/", "_") + ".parquet"
             subdirs = [self.workflow + "__" + self.mode, self.year, events.metadata["dataset"], category]
             if shift is not None:
@@ -394,15 +402,16 @@ class BaseProcessor(processor.ProcessorABC):
                               "xsec": str(info.get("xsec", "")),
                               "source_file": events.metadata["filename"]}
             if self.mode == "legacy_slim":
-                extra_metadata.update(legacy_slim_schema_version="2" if self._routeb is not None and self._routeb.defer_selection else "1",
+                extra_metadata.update(legacy_slim_schema_version="3",
                                       signal_retention="inclusive_4fs_3fs" if self._routeb is not None and self._routeb.defer_selection else "workflow_selected",
                                       shift=shift or "nominal",
                                       chunk=events.behavior["__events_factory__"]._partition_key,
                                       weight_variations=json.dumps(sorted(weights.variations) if shift is None else []),
-                                      negrw_policy="deferred_from_generator_inputs")
+                                      negrw_policy="applied_to_weights",
+                                      negrw_applied="true" if applied else "false")
             if self._routeb_provenance is not None:
                 extra_metadata["routeb_stitching"] = self._routeb_provenance
-            if self.mode == "run":
+            if self.mode in ("run", "legacy_slim"):
                 extra_metadata["negrw_model_sha256"] = self._negrw_model_identity()
             dump_pa_table(arrays, fname, self.output_location, subdirs, extra_metadata=extra_metadata)
 
@@ -420,7 +429,7 @@ class BaseProcessor(processor.ProcessorABC):
         import joblib
 
         if self._negrw_bundle is None:
-            if self.mode == "run":
+            if self.mode in ("run", "legacy_slim"):
                 self._negrw_model_identity()  # loads the bundle from the hashed bytes
             else:
                 self._negrw_bundle = joblib.load(negrw_cfg["model"])
@@ -446,7 +455,7 @@ class BaseProcessor(processor.ProcessorABC):
         return g_central, g_std
 
     def _negrw_model_identity(self):
-        """RUN: sha256 of the negrw model bytes this processor scores with; "disabled" without a negrw block.
+        """RUN/slim: sha256 of the negrw model bytes this processor scores with; "disabled" without a negrw block.
 
         The hash and joblib.load use the SAME in-memory bytes, so the recorded identity is the model actually
         consumed even if the file at negrw.model is replaced while jobs run (G2, 2026-11-12). TRAIN and legacy

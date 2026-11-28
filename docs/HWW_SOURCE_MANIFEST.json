@@ -208,7 +208,9 @@
     },
     {
       "path": "analysis/processors/base.py",
-      "sha256": "8c972a06cd4c45e31b585526158a5e47fcb5cc1744cdc62e30c92dc6c666f539"
+      "sha256": "6e8d8a849e70efa12283f37109c0107a78205b5b081c107a475d38cf5b62160c",
+      "source_sha256": "8c972a06cd4c45e31b585526158a5e47fcb5cc1744cdc62e30c92dc6c666f539",
+      "note": "Post-publication direct-negrw slim update; source_sha256 preserves the CERN baseline hash."
     },
     {
       "path": "analysis/selections/object_selections.py",
@@ -520,7 +522,9 @@
     },
     {
       "path": "tests/test_legacy_slim.py",
-      "sha256": "d47d2929ffcd0a48fe99900478e848181167791c83a8ccdb8cb22622bebc4178"
+      "sha256": "f7f7c160f9401b8a88f414b56f5aa1e87e2cf6c890d31aae5a0441536f0f507d",
+      "source_sha256": "d47d2929ffcd0a48fe99900478e848181167791c83a8ccdb8cb22622bebc4178",
+      "note": "Post-publication direct-negrw slim update; source_sha256 preserves the CERN baseline hash."
     },
     {
       "path": "tests/test_legacy_slim_preparation.py",
@@ -560,7 +564,9 @@
     },
     {
       "path": "tests/test_slim_ab.py",
-      "sha256": "7d3e702dc849286edc37076e9177e0abc6d63e2fe2747902800cedbb3aedc7bd"
+      "sha256": "4159bc130e6310c09536281eb54deff2b559088bce42a62f682c62c526e6d3bb",
+      "source_sha256": "7d3e702dc849286edc37076e9177e0abc6d63e2fe2747902800cedbb3aedc7bd",
+      "note": "Post-publication direct-negrw slim update; source_sha256 preserves the CERN baseline hash."
     },
     {
       "path": "tests/test_train_cards.py",
@@ -574,6 +580,16 @@
       "path": "tests/test_slim_noctag.py",
       "sha256": "40a926c32a0e1f07ccb19ea88bb247010d28195d41ba28906bb4e332a0c230b0",
       "note": "New post-publication regression test, not part of the original CERN source replay."
+    },
+    {
+      "path": "analysis/sinks/slim_weights.py",
+      "sha256": "92b7acbc1973b2b8055252193700eea445105c3e778b3563afe4229c667a7b69",
+      "note": "New direct-negrw slim implementation/test, not part of CERN source replay."
+    },
+    {
+      "path": "tests/test_slim_negrw.py",
+      "sha256": "2e4be1c669c314ab340a554d8816206377ad9b1608e74f6d54704da5a2b645be",
+      "note": "New direct-negrw slim implementation/test, not part of CERN source replay."
     }
   ],
   "post_publication_updates": [
@@ -589,6 +605,18 @@
       "tests": [
         "tests/test_slim_noctag.py"
       ]
+    },
+    {
+      "date": "2026-11-28",
+      "description": "Adopt configured negrw v2 during slim writing; schema 3 corrected weights with signed originals, score diagnostics and model identity. Retain existing tt treatment and top-pT correction.",
+      "files": [
+        "analysis/processors/base.py",
+        "tests/test_legacy_slim.py",
+        "tests/test_slim_ab.py",
+        "analysis/sinks/slim_weights.py",
+        "tests/test_slim_negrw.py"
+      ],
+      "validation": "Local arithmetic/AST checks pass; CERN-container regression tests pending authorization; not yet pushed."
     }
   ]
 }

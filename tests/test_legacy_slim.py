@@ -19,11 +19,12 @@ WORKFLOW='hww_legacy_slim_ab'
 SLIM_WORKFLOWS=['hww_legacy_slim_ab','hww_legacy_slim_ab_hdamp','hww_legacy_slim_b','hww_legacy_slim_hdamp']
 
 class SlimRoundtrip(unittest.TestCase):
- def sink(self,path,shift=None,data=False):
+ def sink(self,path,shift=None,data=False,sample=None,negrw_model=None):
   p=BaseProcessor(WORKFLOW,'2022postEE','parquet',str(path),mode='legacy_slim')
   p.is_mc=not data
   n=6
-  sample='DYto2L_2Jets_50' if not data else 'Muon_Run2022E'
+  sample=sample or ('TTto2L2Nu' if not data else 'Muon_Run2022E')
+  if negrw_model is not None:p.workflow_config.negrw=dict(p.workflow_config.negrw,model=str(negrw_model))
   # Resolve the real data sample name instead of making an era assumption.
   if data:
    from analysis.filesets.utils import get_dataset_config
@@ -89,6 +90,6 @@ class SlimRoundtrip(unittest.TestCase):
    np.testing.assert_array_equal(tab['label'].to_numpy(),np.full(6,-1))
  def test_negrw_not_loaded_by_slim_constructor(self):
   with patch('joblib.load',side_effect=AssertionError('model loaded')):
-   with tempfile.TemporaryDirectory() as t:self.sink(Path(t))
+   with tempfile.TemporaryDirectory() as t:BaseProcessor(WORKFLOW,'2022postEE','parquet',t,mode='legacy_slim')
 
 if __name__=='__main__':unittest.main()
