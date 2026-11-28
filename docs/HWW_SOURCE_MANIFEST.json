@@ -467,6 +467,11 @@
       "sha256": "8918c33fbbf5709655659d1d66762684e3972124e71d7cc1c216abd23d6faeae"
     },
     {
+      "path": "scripts/mva/bhive_slim_training_jobs.py",
+      "sha256": "de561c1bf722e30f94a20b7fd11a2b6a53311f59c36dd4b3ad1f35e8d6f3d925",
+      "note": "New schema-3 slim training job generator, 2026-11-29; not part of the CERN source replay."
+    },
+    {
       "path": "scripts/mva/build_slim_input_manifest.py",
       "sha256": "d9e6de9a9c7b4eea1a9f1ecfd3aa1c6bacf3427736e5aaa3a9e8263226d7aed2",
       "note": "New schema-3 slim reader/scorer/folds/registration file or test, 2026-11-28/29; not part of the CERN source replay."
@@ -611,7 +616,7 @@
     },
     {
       "path": "tests/test_slim_framework.py",
-      "sha256": "6ef0f3e7875defeea41d63cc9f0104de30676ef97377a93b97c46ed43f4518c1",
+      "sha256": "8c1dfc2faf4430b484b10c3dfd3ceb5d18ac4abfc3639eb566e876eb04670e56",
       "note": "New schema-3 slim reader/scorer/folds/registration file or test, 2026-11-28/29; not part of the CERN source replay."
     },
     {

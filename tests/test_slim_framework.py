@@ -386,6 +386,45 @@ class SlimFramework(SlimFixture):
         from analysis.sinks.slim_inputs import canonical
         self.assertEqual(canonical('/eos/home-c/cgupta/x.parquet'), '/eos/user/c/cgupta/x.parquet')
 
+    # ---- training job generator ----
+    def test_training_job_generator_guards(self):
+        import subprocess
+        from scripts.mva.split_slim import prepare_split
+        from scripts.mva.bhive_slim_training_jobs import write_jobs
+        split = self.root / 'split_B'
+        info = prepare_split([self.source()], self.cfg, self.route, 'B', split, luminosities={YEAR: 100.})
+        info.update(workflow='slim', input_manifest_sha256='i')
+        (split / 'split_manifest.json').write_text(json.dumps(info))
+        data, commit = self.root / 'bhive_data', '4fef173607b88c4b9294a565a07f2c97360e8a0d'
+        args = (split, self.root / 'bhive_src', commit, data)
+        rec = write_jobs(*args, self.root / 'jobs_B', self.root / 'analysis', 'slim')
+        jobs = self.root / 'jobs_B'
+        self.assertEqual((rec['arm'], rec['split_seed'], rec['training_seed'], rec['epochs']), ('B', 20261112, 20261112, 30))
+        sub = (jobs / 'folds.sub').read_text()
+        for line in ('request_GPUs = 1', 'request_CPUs = 4', 'request_memory = 24000', '+JobFlavour = "tomorrow"',
+                     'queue fold in (0 1 2 3 4)'):
+            self.assertIn(line, sub)
+        job = (jobs / 'fold_job.sh').read_text()
+        self.assertIn(commit, job); self.assertIn('dirty b-hive source', job); self.assertIn('split manifest changed', job)
+        self.assertNotIn('source setup.sh', job)
+        self.assertIn('--loss-weighting', (jobs / 'run_folds.sh').read_text())
+        self.assertNotIn('--diagnostic_only', (jobs / 'register.sh').read_text())
+        for name in ('fold_job.sh', 'run_folds.sh', 'export.sh', 'register.sh'):
+            self.assertEqual(subprocess.run(['bash', '-n', str(jobs / name)]).returncode, 0, name)
+        self.assertTrue(rec['cernbox']['data_path'] is None or rec['cernbox']['data_path'].startswith('https://cernbox.cern.ch/'))
+        with self.assertRaises(FileExistsError):
+            write_jobs(*args, jobs, self.root / 'analysis', 'slim')
+        (data / 'DatasetConstructorTask' / 'HPlusCHToWW_2dcats' / rec['runs'][0]['dataset_version']).mkdir(parents=True)
+        with self.assertRaisesRegex(FileExistsError, 'retraining guard'):
+            write_jobs(*args, self.root / 'jobs_B2', self.root / 'analysis', 'slim')
+        info2 = dict(info, source_mode=None)
+        (split / 'split_manifest.json').write_text(json.dumps(info2))
+        with self.assertRaisesRegex(ValueError, 'schema-3 split_slim'):
+            write_jobs(*args, self.root / 'jobs_B3', self.root / 'analysis', 'slim')
+        (split / 'split_manifest.json').write_text(json.dumps(dict(info, synthetic_smoke=True)))
+        with self.assertRaisesRegex(ValueError, 'Synthetic'):
+            write_jobs(split, self.root / 'bhive_src', commit, self.root / 'd2', self.root / 'jobs_prod', self.root / 'analysis', 'slim')
+
 
 if __name__ == '__main__':
     unittest.main()
