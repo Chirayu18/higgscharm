@@ -341,9 +341,32 @@ to that PR; full production was unsubmitted at its last report. Current proxy/qu
 state was not audited here. Evidence and code patch:
 [CERNBox](https://cernbox.cern.ch/files/spaces/eos/user/c/cgupta/HToWW/legacy_slim_ab_20261118/evidence).
 
+### Approved tt and negrw prescription (2026-11-28)
+
+Chirayu retained the existing tt treatment: free tt rateParam, no luminosity nuisance
+on tt and `no_theory: [tt]` for tt scale/parton-shower nuisances. Replacing this with
+a cross-section constraint is no longer a required decision. All four legacy-slim
+workflows already have `toppTWeight: true`; the nominal top-pT correction is applied
+to tt in nominal and object-shift trees. The `top_pt` nuisance remains configured;
+`no_theory` excludes only `scalevar*` and `ps_*`, not `top_pt`.
+
+Negrw v2 (`negrw_models_v2_20261112.joblib`) is the approved model for the configured
+DY/W+jets datasets and must be applied when making physics templates. Its adoption
+is not held pending closure. Closure remains a diagnostic/uncertainty-coverage check,
+particularly after the changed no-tag selection and retraining; approval to use the
+model does not establish that the ensemble spread covers modelling bias.
+
+Legacy-slim itself remains model-independent: it stores signed weights and generator
+inputs on every relevant object shift and defers negrw to offline scoring. Applying
+v2 once means `abs(weight) * g_v2` in template filling, followed by the existing
+sample/era yield-normalization prescription; do not multiply it into the stored
+signed weight and then apply it a second time. The model identity must be recorded
+with the scored output. These are approved requirements for the unfinished offline
+scorer, not a claim that this PR has implemented or executed that scorer.
+
 The legacy-slim training reader and full-systematics offline scorer are not built in
-this revision. Final tt constraint/correlations, Run 2 cards, external theory/c-tag
-inputs and negrw closure remain separate work. The candidate
+this revision. Run 2 cards, external theory/c-tag inputs and negrw closure remain separate work.
+The retained tt treatment and negrw v2 choice above are settled for this route. The candidate
 `prescriptions/legacy_slim.yaml` predates the clarified background-only scale scope;
 do not adopt it unchanged as a final policy. hDamp alternatives cover dilepton tt,
 not every tt decay. Do not imply that prepared MET/hDamp software validates a full
