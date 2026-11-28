@@ -157,6 +157,9 @@ def main():
                                  split_schema=2,validation_owner=split['validation']['owner'],
                                  bhive_config_sha256=bhive_sha,**git),
               external_inputs=external_inputs(cfg))
+    if split.get('signal_arm') is not None:
+        meta['training_data']['signal_arm'] = split['signal_arm']
+        meta['training_data']['source_mode'] = split.get('source_mode')
     if a.diagnostic_only:
         meta['training_data'].update(split_features_hash=split['features_hash'],
                                      split_selection_hash=split['selection_hash'],
