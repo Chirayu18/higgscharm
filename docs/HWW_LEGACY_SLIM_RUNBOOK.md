@@ -150,17 +150,17 @@ Outputs include `scored.coffea`, `scoring_policy.json`, and `cards/{datacard.txt
 
 ## Stage 5: limits and every plot
 
-The parameterized limit/diagnostic and slim plot tools are being implemented separately and have not yet been integrated at this snapshot. Do not use `drive_combine.py` for this route: it hardcodes mass 120. Do not present historical limits as new-route results. The future command receipt must record mass, expected signal, Asimov/blind settings, full/stat-only/rate-only definitions, exact commands, exit codes, convergence and quantiles, input hashes and per-era/combined-card identities.
+The slim plotting, performance, A/B comparison, closure and artifact-publication tools are included; their commands and limits are below. The parameterized limit/diagnostic tools are still being implemented separately at this snapshot. Do not use `drive_combine.py` for this route: it hardcodes mass 120. Do not present historical limits as new-route results. The future command receipt must record mass, expected signal, Asimov/blind settings, full/stat-only/rate-only definitions, exact commands, exit codes, convergence and quantiles, input hashes and per-era/combined-card identities.
 
 The required reproducible plot inventory is:
 
 | Family | Inputs and checks needed | Current new-route status |
 | --- | --- | --- |
-| Input/candidate kinematics, data/MC | Complete slim input; full-generated normalization and selected-yield negrw normalization; MC-stat/systematic bands identified; blinded SR | Tool pending integration, no result |
-| ROC, confusion, training curves | Completed per-fold b-hive inference and training logs; held-out row/fold checks and class balance | Tool pending integration, no real model |
-| A/B yields and shapes | Complete separately scored arms, process/era/channel identities; GEN component provenance for composition | Tool pending integration |
-| negrw closure and uncertainty diagnostics | Signed/corrected paired events and fit-bin shared-event/normalization covariance | Diagnostic tool pending; no physics closure claim |
-| Template/systematic ratios and migrations | Audited ROOT/card plus source scoring/shift metadata | Tool pending integration |
+| Input/candidate kinematics, data/MC | Complete slim input; full-generated normalization and selected-yield negrw normalization; MC-stat/systematic bands identified; blinded SR | Implemented, no full-production result |
+| ROC, confusion, training curves | Completed per-fold b-hive inference and training logs; held-out row/fold checks and class balance | Implemented, no real model |
+| A/B yields and shapes | Complete separately scored arms, process/era/channel identities; GEN component provenance for composition | Implemented, no full-production result |
+| negrw closure and uncertainty diagnostics | Signed/corrected paired events and fit-bin shared-event/normalization covariance | Implemented, nominal-only diagnostic; no physics closure claim |
+| Template/systematic ratios and migrations | Audited ROOT/card plus source scoring/shift metadata | Implemented, no full-production result |
 | Expected limits, per era and Run 3 | Successful blind expected fits with recorded mass and nuisance treatment | Tool pending integration; no real cards |
 | Impacts, pulls, prefit/postfit | Proper Combine procedure and recorded Asimov hypothesis | Tool pending integration; no real fit |
 
@@ -168,7 +168,7 @@ Each plot must have a numbers JSON, source/input/model hashes, exact producing c
 
 ## Historical assets and validation evidence
 
-Existing historical models comprise five `best_model.pt` checkpoints per A/B arm on EOS, from the medium-c-tag, merged-SR, nominal-only production at CERN analysis `5b25295`. The original catalog in the runbook preparation inventories exact paths/hashes; its durable EOS publication is pending. Registries, meta files, negrw joblib and limit evidence were AFS-only at initial inventory. Their copies must retain historical labels and byte hashes.
+Existing historical models comprise five `best_model.pt` checkpoints per A/B arm on EOS, from the medium-c-tag, merged-SR, nominal-only production at CERN analysis `5b25295`. The original catalog inventories exact paths/hashes and is now archived on EOS in the historical publication below. Registries, meta files, negrw joblib and limit evidence were AFS-only at initial inventory; verified historical copies are now on EOS with their status labels and byte hashes.
 
 Historical blind median expected limits were A 493.2 stat /505.4 with rates, and B 485.8 /500.5; source: the artifact catalog and original saved limit files, not a new calculation here. Full shape-systematics historical cards were never fitted. These values are not the no-tag result and do not validate the new route.
 
@@ -180,3 +180,130 @@ Framework evidence, author-run logs not independently rerun by the parent:
 * Real pilot reader: 4 nominal-workflow markers/382 parquets accepted, nominal arm-A/B rows 17868/15872; separate hDamp pilot is the fifth marker. Full split coverage correctly refused.
 
 Arm B has split/scoring/card tests but no complete training smoke. The pilot validates only sampled partitions and readable CERN replicas. External calibration provenance, final-bin negrw bias coverage and physics uncertainties remain outside software-test conclusions. Old frozen campaigns and registries were preserved.
+
+
+## Plot and artifact commands
+
+Every tool refuses an existing output directory and writes `manifest.json` with the sha256
+of every output and pinned input. Every output is labelled agent-made and diagnostic.
+None of these tools trains, submits, runs Combine or unblinds.
+
+Placeholders: `$WF=hww_legacy_slim_ab`, `$INV` = complete production reader inventory
+(the committed `build_slim_input_manifest.py`, including `required_object_shifts`), `$POL=scripts/combine/prescriptions/legacy_slim_nocjet_v1.yaml`,
+`$OUT` = new versioned EOS directory.
+
+## S-plots-1 Input distributions (G-06): `scripts/plots/slim_datamc.py`
+MC only, preselection (allowed before any model exists):
+```
+python scripts/plots/slim_datamc.py -w $WF --input_manifest $INV --era <era> --arm A|B \
+  --variables dilepton_mass:20:0:200 met_pt:20:0:200 cjet_cand_pt ... \
+  --syst_band --card_policy $POL --output $OUT/datamc/<era>_<arm>_preselection
+```
+After registered no-tag models of the same arm exist, data in control regions only:
+```
+python scripts/plots/slim_datamc.py ... --model_manifest <registered>/meta.yaml \
+  --region cr_union|CR_tt|CR_vjets|... --show_data --output $OUT/datamc/<era>_<arm>_<region>
+```
+- Normalization: `weight_nominal * split_slim.physics_scales` (lumi*xsec/full-generated sumw;
+  Route-B stitched scale for B) times the per-(era, sample) selected-yield negrw
+  renormalization of score_slim/normalize_record. A synthetic test shows per-class totals equal
+  the card templates (`make_process_hists`) to 1e-9.
+- Blinding is enforced in code: no data without `--show_data`; `--show_data` is refused for
+  `preselection` and for any region that contains the signal argmax channel; data shift trees
+  are never histogrammed.
+- Band: MC statistics plus, with `--syst_band`, every configured weight shape, object shift and
+  lnN. Each nuisance is symmetrized as max|up-nom|,|down-nom| on the MC sum and the nuisances
+  are added in quadrature, prefit. Card rules applied: no_theory[tt], negrw only on vjets, the
+  3FS/4FS shape only for A central 4FS, card-policy shape-only scales via
+  `normalize_shape_only`. The band does NOT include the free tt rateParam or the hDamp
+  alternative. Every nominal substitution is logged in `numbers.json.policy.substituted_nominal`.
+- `--allow_partial_coverage` (pilot/subset inventories) skips the dataset coverage check and
+  stamps every output PARTIAL.
+
+## S-perf Held-out model performance (G-07): `scripts/mva/model_performance.py`
+```
+python scripts/mva/model_performance.py --split <split_slim output> \
+  --bhive_runs <training_jobs dir>/bhive_runs.json --bhive_output <DATA_PATH> \
+  --bhive_config <b-hive src>/config/HPlusCHToWW_2dcats.yml --epochs 30 \
+  --label "noctag <arm> <eras>" --output $OUT/performance_<arm>
+```
+- Aborts unless: every fold's training is `completed`; metrics have exactly `--epochs`
+  entries; prediction/truth rows equal `split_manifest.models[i].rows.test`; per-class truth
+  counts equal the labels in that fold's own test.txt shards; held-out class fractions equal
+  the training-list fractions within 5 binomial sigma (know-how
+  heldout-same-balance-as-train; never a rebalanced set); folds 0..k-1 each present once.
+- Writes performance.json (AUCs, ROC curves, confusion counts, accuracy, per-fold AUC, class
+  balance, learning curves, input sha256s), roc.png, confusion.png, learning_curves.png.
+- All numbers are UNWEIGHTED held-out MC, one class versus the rest. Weighted ROC is not
+  produced (see gaps).
+
+## S-cmp A/B arm comparison (G-10): `scripts/combine/compare_arms.py`
+```
+python scripts/combine/compare_arms.py -w $WF --era <era> --card_policy $POL \
+  --scored_A <score_slim A output> --scored_B <score_slim B output> \
+  --label "<era>" --output $OUT/compare_AB/<era>
+```
+- Yields and stat errors come from each arm's written `cards/templates.root`; shapes are
+  normalized nominal overlays with the B/A ratio.
+- Signal composition is reported by source dataset (A: central 4FS; B: 4FS GEN0 + 3FS
+  GEN>=1 through the stored mask). It is built from the per-sample records of scored.coffea
+  with the cards' own scale, never decomposed from the templates. It is cross-checked against
+  the written signal template: positive bins must agree; the card's non-positive-bin floor is
+  counted in `nonpositive_bins_floored_in_card`.
+- Refuses arms scored from different slim input manifests, or a mix of diagnostic and
+  production models.
+
+## S-clos negrw closure diagnostic (G-11): `scripts/negrw/slim_closure.py`
+```
+# kinematic bins (no model needed)
+python scripts/negrw/slim_closure.py -w $WF --input_manifest $INV --eras <eras...> --arm A \
+  --binning dilepton_mass:0,60,90,120,200 --output $OUT/negrw_closure/mll
+# card fit bins (after registration)
+python scripts/negrw/slim_closure.py -w $WF --input_manifest $INV --eras <eras...> --arm <arm> \
+  --binning fitbins --model_manifest <registered>/meta.yaml --output $OUT/negrw_closure/fitbins_<arm>
+```
+- Uses `negrw_stats.shape_cov` (fitted-k, shared-event covariance summed over era groups,
+  chi2 on the non-null eigenspace, plus chi2 with CMS_negrw_vjets) and `ratio_and_err`
+  (delta method), the methods of negrw_v2_corrected_report.py. Default min_events=50 per era
+  group, as in that report.
+- The fit-bin map is checked per tree against `make_templates`; any difference aborts.
+- DIAGNOSTIC ONLY: the fixed model is tested on the same rows it renormalizes. This is no
+  physics validation and no model acceptance.
+
+## S-pub Publication (G-13): `scripts/publish_artifacts.py`
+```
+python3 scripts/publish_artifacts.py --dest /eos/user/c/cgupta/HToWW/<new_versioned_dir> \
+  --src <path>=<LABEL> ... --label "<what>" --max_bytes <cap> [--dry_run]
+cd <dest> && sha256sum -c --quiet SHA256SUMS
+```
+- Copy only, exclusive create, destination must be new and under /eos/user/c/cgupta/HToWW/,
+  source hashed before and after, destination re-read and hashed, mtimes kept, nothing
+  deleted. Writes publication_manifest.json and SHA256SUMS. CERNBox URLs are derived from the
+  path; access was not tested.
+
+### Published 2026-11-29 (agent-reported, verified by sha256)
+- `/eos/user/c/cgupta/HToWW/noctag_slimfw_20261129/historical_assets_publish_20261129_slimplots`
+  (293 files, 45,521,126 bytes, status verified; `sha256sum -c` OK; 22 of 22 AFS hashes in
+  artifact_catalog.json match):
+  `HISTORICAL_TAGGED_NOMINAL_TRAIN__{A_registered_20261113,B_registered_20261116,A_limits_20261113,B_limits_20261116,A_cards_20261113,B_cards_20261116}/`,
+  `CURRENT_APPROVED_ASSET__negrw_v2_20261112` (sha256 af53567c…, the pinned v2 model),
+  `HISTORICAL_SUPERSEDED__negrw_v1_july`,
+  `runbook_catalog_20261128/` (catalog/artifact_catalog.json sha256 f2258757…, raw/,
+  tools/, src/, the runbook draft; its MANIFEST.sha256 verifies completely).
+  CERNBox: https://cernbox.cern.ch/files/spaces/eos/user/c/cgupta/HToWW/noctag_slimfw_20261129/historical_assets_publish_20261129_slimplots
+- `/eos/user/c/cgupta/HToWW/noctag_slimfw_20261129/historical_assets_publish_20261129_slimplots_scripts`
+  (5 historical producer scripts: prod_20261112_sol prepare.py/prepare.sh/fold_job.sh,
+  B fit_limits_20261116.py, the frozen medium-tag campaign's make_deck_plots.py; 16,587 bytes;
+  verified; all 5 hashes match the catalog).
+  CERNBox: https://cernbox.cern.ch/files/spaces/eos/user/c/cgupta/HToWW/noctag_slimfw_20261129/historical_assets_publish_20261129_slimplots_scripts
+These are historical tagged/medium-c-tag assets. Their status labels are kept in the
+directory names, and they must not be reused as no-tag models, cards or limits.
+
+
+### Integration review boundaries
+
+The initial nine-test author log is `/tmp/cgupta_slim_plots_20261129/logs/tests_slim_plot_tools.log` on the laptop. Its tested file hashes are recorded there. Parent integration corrected scheme-shape applicability and samples selected only by an object shift, and added the same model/input binding check used by production scoring to the plotting and closure CLIs. Focused follow-up: 10 tests passed in 8.791 s in the established CERN container, using the tested `3c2720a` source snapshot plus the integrated plotting files. Log and source hashes: `/eos/user/c/cgupta/HToWW/noctag_slimfw_20261129/dev/slimplots_parentfix_v2/{tests.log,source_sha256.json}`. This includes the new scheme-shape and shift-only regression; existing unchanged framework tests were not rerun. The renderer stacks the same MC processes used for the band and data/MC denominator. CLI model binding reuses `check_model_binding`, whose core guards have framework test coverage; those two new CLI call sites were inspected but not separately exercised with a real registry.
+
+The real pilot plotting check used a derived scratch inventory with the missing required-shift key added from frozen evidence. Its partial-coverage figures are software diagnostics, not full-production plots. Missing configured weight shapes were reported: `higgs_plus_c` everywhere, and `top_pt` for non-tt pilot samples. Before building full cards, establish their applicability from the correction configuration and explicitly record justified not-applicable entries; do not add blanket exceptions to make a card pass.
+
+Remaining plotting boundaries: unweighted performance only (prediction row order has not been proven for attaching physics weights); no hDamp contribution or free tt rate in the prefit band; per-era A/B comparison; nominal-only negrw closure; no real no-tag trained-model or fit result. The reader checks the complete configured MC shift set but not an independently expected data shift set. Plotting ignores data shifts.

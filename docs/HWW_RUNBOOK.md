@@ -438,3 +438,9 @@ payloads with hashes. Restore required calibration/model/test assets from the or
 CERN checkout or an approved CERNBox copy before running; their public redistribution
 is not implied. The historical static-results plotting script is also excluded.
 The original source histories and working trees are preserved.
+
+
+The staged no-tag production/training/scoring guide, pilot receipts, current launch
+blockers, plot commands and historical EOS publication links are in
+[HWW_LEGACY_SLIM_RUNBOOK.md](HWW_LEGACY_SLIM_RUNBOOK.md). Real no-tag models and
+limits remain pending full production.

@@ -641,6 +641,41 @@
     {
       "path": "tests/test_trainrun_blockers.py",
       "sha256": "25496e7d89394dd7c7b0d954ce633b60cf378a766aac478aa1112ff737061938"
+    },
+    {
+      "path": "scripts/plots/slim_common.py",
+      "sha256": "90219166f978a9c9cd7568e01400e90c06bc0eb07abaa77590df914546c13226",
+      "note": "New schema-3 plotting/publication tool or focused regression test; no original CERN baseline file."
+    },
+    {
+      "path": "scripts/plots/slim_datamc.py",
+      "sha256": "a6eb087f0a30418affdaae82bc254b9c4e21081af8e2c2f623d12af918da81b4",
+      "note": "New schema-3 plotting/publication tool or focused regression test; no original CERN baseline file."
+    },
+    {
+      "path": "scripts/mva/model_performance.py",
+      "sha256": "5dde1407022e7aa149781f7867695fbab444bbc337b0e1770fb931e34e510cab",
+      "note": "New schema-3 plotting/publication tool or focused regression test; no original CERN baseline file."
+    },
+    {
+      "path": "scripts/combine/compare_arms.py",
+      "sha256": "ebb33c0069540e748f7f0251919609982fd589731f527395bd90c47b585ff952",
+      "note": "New schema-3 plotting/publication tool or focused regression test; no original CERN baseline file."
+    },
+    {
+      "path": "scripts/negrw/slim_closure.py",
+      "sha256": "4f484f294964a227d3733a51cb83869c4d666d88968bfed44998dfb1bc948961",
+      "note": "New schema-3 plotting/publication tool or focused regression test; no original CERN baseline file."
+    },
+    {
+      "path": "scripts/publish_artifacts.py",
+      "sha256": "d99826e1a2a683cb357db03c7536506ff3dcb56ad59351406ac29f3d527dee1e",
+      "note": "New schema-3 plotting/publication tool or focused regression test; no original CERN baseline file."
+    },
+    {
+      "path": "tests/test_slim_plot_tools.py",
+      "sha256": "8012fcae42c83db99f6bb4e8c0892e133587b1d84519ae04bf51b852c39f76a2",
+      "note": "New schema-3 plotting/publication tool or focused regression test; no original CERN baseline file."
     }
   ],
   "post_publication_updates": [
