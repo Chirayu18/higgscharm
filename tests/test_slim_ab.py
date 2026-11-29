@@ -46,7 +46,7 @@ class InclusiveAB(unittest.TestCase):
   entry=out['samples'][sample];self.assertEqual(entry['sumw'],w.sum())
   rec=json.loads(entry['routeb_stitch']['chunk']);self.assertEqual(rec['sums']['kept']['sumw'],w[keep].sum())
   self.assertEqual(out['provenance']['signal_retention'],{'inclusive_4fs_3fs'})
-  self.assertEqual(out['provenance']['legacy_slim_schema_version'],{2})
+  self.assertEqual(out['provenance']['legacy_slim_schema_version'],{3})
  def test_alternative_selection_signature_matches_inclusive_nominal(self):
   from analysis.workflows.config import WorkflowConfigBuilder
   from analysis.features.hww import signature,selection_signature
