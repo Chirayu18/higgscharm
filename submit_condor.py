@@ -120,9 +120,9 @@ if __name__ == "__main__":
     from analysis.processing_modes import validate
     from analysis.workflows.config import WorkflowConfigBuilder
     validate(WorkflowConfigBuilder(args.workflow).build_workflow_config(), args.mode, args.folds,
-             args.model_manifest, args.allow_diagnostic_model, year=args.year)
-    if args.mode != "legacy":
-        args.output_format = "parquet" if args.mode in ("train", "legacy_slim") else "coffea"
+             args.model_manifest, args.allow_diagnostic_model, year=args.year, arm=args.arm,
+             workflow=args.workflow)
+    args.output_format = "parquet" if args.mode == "train" else "coffea"
     if args.mode == "run" and args.allow_diagnostic_model and getattr(args, "submit", False):
         parser.error("Diagnostic models are local-test only; cannot submit them")
 
@@ -130,7 +130,7 @@ if __name__ == "__main__":
     fileset_checker(samples=[args.dataset], year=args.year)
 
     print(f"Creating {args.workflow}-{args.year}-{args.dataset} condor file")
-    job_workflow = output_workflow_name(args.workflow, args.mode)
+    job_workflow = output_workflow_name(args.workflow, args.mode, args.arm)
     jobname = f"{job_workflow}_{args.dataset}"
 
     # make condor and log directories

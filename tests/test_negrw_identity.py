@@ -72,14 +72,15 @@ class TestRunIdentity(unittest.TestCase):
         for negrw in (None, {}):
             self.assertEqual(processor('run', negrw)._negrw_model_identity(), 'disabled')
 
-    def test_train_mode_keeps_path_load_and_records_nothing(self):
+    def test_train_mode_records_the_consumed_model_like_run(self):
+        # train applies negrw to the stored weights, so it records the consumed model identity too
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / 'm.joblib'
             joblib.dump(tiny_bundle(0.8), path)
             proc = processor('train', {'model': str(path)})
             g, _ = proc._score_negrw(proc.workflow_config.negrw, {'f': np.zeros(3)})
             np.testing.assert_allclose(g, 0.6)
-            self.assertIsNone(proc._negrw_sha256)
+            self.assertEqual(proc._negrw_sha256, hashlib.sha256(path.read_bytes()).hexdigest())
 
     def test_production_model_bytes_load_scores_identically(self):
         if not JULY.is_file():

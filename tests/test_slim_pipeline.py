@@ -89,7 +89,7 @@ class SlimFixture(unittest.TestCase):
                     d.update(gen_routeb_cjet_multiplicity=genc,routeb_keep=keep)
                 applied=sample=='vjets'
                 if applied:d=apply_negrw(d,np.linspace(.2,.8,n),np.full(n,.1),'CMS_negrw_vjets' if shift=='nominal' else None)
-                md=dict(processing_mode='legacy_slim',year=YEAR,features_hash='f',selection_hash='s',folds='5',
+                md=dict(processing_mode='train',year=YEAR,features_hash='f',selection_hash='s',folds='5',
                         sample=sample,source_file=lfn,chunk=chunk,shift=shift,legacy_slim_schema_version='3',
                         signal_retention='inclusive_4fs_3fs',negrw_policy='applied_to_weights',
                         negrw_model_sha256='n',negrw_applied='true' if applied else 'false',routeb_stitching='r',
@@ -103,7 +103,7 @@ class SlimFixture(unittest.TestCase):
                 sums,_=chunk_sums(np.ones(10),np.arange(10)%2,self.route.scheme_of(sample))
                 entry['routeb_stitch']={chunk:json.dumps(record_payload(sums,sample,YEAR,chunk))}
             marker=self.root/(sample+'.coffea')
-            save({'provenance':{'mode':{'legacy_slim'},'year':{YEAR},'features_hash':{'f'},'selection_hash':{'s'},'folds':{5},
+            save({'provenance':{'mode':{'train'},'year':{YEAR},'features_hash':{'f'},'selection_hash':{'s'},'folds':{5},
                    'legacy_slim_schema_version':{3},'signal_retention':{'inclusive_4fs_3fs'},'negrw_policy':{'applied_to_weights'},
                    'negrw_model_sha256':{'n'},'routeb_stitching':{'r'}},
                    'samples':{sample:entry},'execution_checks':{'expected_entries':10,'processed_entries':10,'files':{sample:{lfn}}}},str(marker))

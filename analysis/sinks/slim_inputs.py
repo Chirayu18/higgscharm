@@ -86,7 +86,7 @@ class SlimInputs:
             if sample not in datasets:
                 raise ValueError('Unknown inventory sample: ' + sample)
             out = load(path)
-            wants = dict(mode='legacy_slim', year=year, features_hash=feature_hash,
+            wants = dict(mode='train', year=year, features_hash=feature_hash,
                          selection_hash=selection_hash, folds=folds,
                          legacy_slim_schema_version=3, negrw_policy='applied_to_weights',
                          signal_retention='inclusive_4fs_3fs',
@@ -149,7 +149,7 @@ class SlimInputs:
                 if md.get('year') not in {s['era'] for s in specs.values()}:
                     raise ValueError(f'{path}: orphan parquet era')
                 continue
-            wants = dict(processing_mode='legacy_slim', features_hash=feature_hash,
+            wants = dict(processing_mode='train', features_hash=feature_hash,
                          selection_hash=selection_hash, folds=str(folds), legacy_slim_schema_version='3',
                          negrw_policy='applied_to_weights', signal_retention='inclusive_4fs_3fs', negrw_model_sha256=negrw_hash,
                          routeb_stitching=routeb_provenance)

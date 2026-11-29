@@ -42,15 +42,18 @@ echo $OPTS
 cd $BASEDIR
 # Mode/output flags are optional for old prepared jobs. Write them NUL-separated to a
 # file and check the helper's exit status: a failure inside a process substitution is
-# invisible to `bash -e` and would silently run legacy mode into a __mode path.
+# invisible to `bash -e`.
 python3 - "$WORKDIR/arguments.json" "$WORKDIR/mode_opts.bin" <<'PYMODE'
 import json, sys
 args = json.load(open(sys.argv[1]))
-items = ['--mode', args.get('mode', 'legacy'), '--folds', str(args.get('folds', 5))]
+if args.get('mode') not in ('train', 'run'):
+    sys.exit('arguments.json has no train/run mode: regenerate the job files')
+items = ['--mode', args['mode'], '--folds', str(args.get('folds', 5))]
+if args.get('arm'):
+    items += ['--arm', args['arm']]
 if args.get('model_manifest'):
     items += ['--model_manifest', args['model_manifest']]
-for key in ('allow_diagnostic_model', 'slim_ntuple'):
-    if args.get(key): items.append('--' + key)
+if args.get('allow_diagnostic_model'): items.append('--allow_diagnostic_model')
 if args.get('output_location'):
     items += ['--output_location', args['output_location']]
 open(sys.argv[2], 'wb').write(b'\0'.join(x.encode() for x in items) + b'\0')

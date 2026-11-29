@@ -23,6 +23,7 @@ from analysis.features.hww import FEATURES, event_folds
 
 ROOT = Path(__file__).resolve().parents[1]
 WF = 'hww_allfix_4fs'
+SLIM_WF = 'hww_legacy_slim_ab'  # train mode: single-SR slim workflow
 YEAR = '2022postEE'
 BHIVE_CONFIG = Path('/eos/user/c/cgupta/HToWW/b-hive/config/HPlusCHToWW_2dcats.yml')
 
@@ -376,12 +377,12 @@ class TestCondorPreparation(unittest.TestCase):
                        PYTHONDONTWRITEBYTECODE='1')
             fs = json.loads((ROOT / f'analysis/filesets/fileset_{YEAR}_nanov12_lxplus.json').read_text())
             dataset = next(k for k in fs if k.startswith('TTto2L2Nu'))
-            subprocess.run([sys.executable, str(ROOT / 'submit_condor.py'), '-w', WF, '-y', YEAR,
+            subprocess.run([sys.executable, str(ROOT / 'submit_condor.py'), '-w', SLIM_WF, '-y', YEAR,
                             '-d', dataset, '--mode', 'train', '--output_root', str(outroot)],
                            cwd=work, env=env, check=True, capture_output=True)
-            job = work / 'condor' / f'{WF}__train' / YEAR / dataset
+            job = work / 'condor' / f'{SLIM_WF}__train' / YEAR / dataset
             args = json.loads((job / 'arguments.json').read_text())
-            expect = outroot / 'outputs' / f'{WF}__train' / YEAR / dataset
+            expect = outroot / 'outputs' / f'{SLIM_WF}__train' / YEAR / dataset
             self.assertEqual(Path(args['output_path']), expect)
             self.assertTrue(expect.is_dir())                       # F4: created at preparation
             self.assertEqual(args['output_location'], str(outroot) + '/outputs/')
@@ -421,7 +422,10 @@ class TestCondorPreparation(unittest.TestCase):
                          'root://eosuser.cern.ch//eos/user/c/cgupta/X/outputs/')
         with self.assertRaises(ValueError):
             parquet_output_location(ns(output_root='/eos/cms/store/group/X', output_root_url=None))
-        self.assertEqual(output_workflow_name('wf', 'legacy'), 'wf')
+        with self.assertRaises(ValueError):
+            output_workflow_name('wf', 'legacy')
+        self.assertEqual(output_workflow_name('wf', 'train'), 'wf__train')
+        self.assertEqual(output_workflow_name('wf', 'run', 'A'), 'wf__run_A')
         self.assertEqual(output_workflow_name('wf', 'run'), 'wf__run')
         from analysis.utils.path_handler import Paths
         with self.assertRaises(ValueError):
