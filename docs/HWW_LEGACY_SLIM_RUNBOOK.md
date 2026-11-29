@@ -1,6 +1,6 @@
 # HWW no-tag legacy-slim reproduction runbook
 
-Operational snapshot: 29 November 2026. Analysis source: PR [#2](https://github.com/Chirayu18/higgscharm/pull/2), framework head `ac15008`; b-hive source: PR [#1](https://github.com/Chirayu18/b-hive/pull/1), `4fef173607b88c4b9294a565a07f2c97360e8a0d`. Record the exact analysis commit used in every new campaign. The slim writer staged for the pilots is `4442ff5daf8d1b183c48b8261fc37e6310ca1d4a`; later framework commits add consumers, not a replacement pilot production.
+Operational snapshot: 29 November 2026. Analysis source: PR [#2](https://github.com/Chirayu18/higgscharm/pull/2), initial framework baseline `ac15008`, with subsequent writer/inference fixes recorded below; b-hive source: PR [#1](https://github.com/Chirayu18/b-hive/pull/1), `4fef173607b88c4b9294a565a07f2c97360e8a0d`. Record the exact analysis commit used in every new campaign. The slim writer staged for the pilots is `4442ff5daf8d1b183c48b8261fc37e6310ca1d4a`; later framework commits add consumers, not a replacement pilot production.
 
 ## What exists
 
@@ -350,14 +350,17 @@ uproot but not by ROOT 6.30 (`R__unzip_header: error in header`); text2workspace
 python3 $SRC/scripts/combine/run_expected_limits.py --arm $ARM --input_kind analysis \
   --card 2022preEE=$S/$ARM/2022preEE/cards/datacard.txt ... (4 eras) \
   --group y2022=2022preEE,2022postEE --group y2023=2023preBPix,2023postBPix \
-  --modes full,rate_only,stat_only --mass 125 [--r_max 100000] --output $OUT/limits_$ARM
+  --modes full,rate_only,stat_only --mass 125 [--r_max 1000] --output $OUT/limits_$ARM
 python3 $SRC/scripts/combine/render_limits.py --summary $OUT/limits_A/summary.json \
   --summary $OUT/limits_B/summary.json \
   --groups 2022preEE,2022postEE,2023preBPix,2023postBPix,y2022,y2023,all --output $OUT/limits_plot
 ```
 - Per mode, per era a variant card with absolute shape paths (`cards/<mode>/<era>/datacard.txt`), then per group
   `combineCards.py y<era>=...` → `text2workspace.py -m 125` →
-  `combine -M AsymptoticLimits -t -1 --run blind --expectSignal 0 -m 125 --rMin 0 --rMax 100000`.
+  `combine -M AsymptoticLimits -t -1 --run blind --expectSignal 0 -m 125 --rMin 0 --rMax 1000`.
+- Default rMax is 1000, not 1e5: on well-conditioned synthetic v2 toys, rMax 1e5 gave wrong quantiles without
+  a warning (median 2.089 vs 0.583; rMax 2 to 1e4 agree to 0.5 %; `inference_final_20261129_0141_0175/
+  diag_rmax_scan`). If q97.5 reaches 0.99·rMax the driver refuses; increase `--r_max` as needed and require the stability check to pass; this toy scan does not establish a universally safe range.
 - Modes: full = card unchanged; rate_only = shape rows removed (lnN, autoMCStats, rateParam kept; same content
   as the historical rate_systematics cards); stat_only = all lnN/shape rows removed (autoMCStats and the
   free tt rateParam kept; same as the historical stat_only cards). Card derivation, not `-S 0` or freezing.
@@ -372,7 +375,8 @@ python3 $SRC/scripts/combine/render_limits.py --summary $OUT/limits_A/summary.js
   no summary. Refused: nonzero exit, failure line in a log, missing/duplicate/nonfinite/nonpositive/unordered
   quantile, observed entry, 97.5 % quantile at ≥ 0.99·rMax, a result that moves by more than 1 % when
   rerun at rMax = 20 × q97.5 (`--stability_rmax_factor`, `--stability_tol`; catches an ill-conditioned
-  likelihood that Combine reports without warning: toy v1 gave 2.489 at rMax 1e5 and 0.538 at rMax 54), relative or missing shape path, unsupported card
+  or numerically failed result that Combine reports without warning: toy v1 gave 2.489 at rMax 1e5 and 0.538 at
+  rMax 54; well-conditioned toy v2 gave 2.089 at 1e5 and 0.583 at 48), relative or missing shape path, unsupported card
   directive. Renderer: `expected_limits.{png,pdf}` and `numbers.json`; refuses non-validated summaries.
 
 ## S11 Impacts, pulls/constraints, prefit/postfit — G-09
@@ -459,3 +463,25 @@ Status: fix tested on SYNTHETIC toy cards only (agent-reported). No analysis car
   - 7 of their 20 server copies differ from the lxplus930 FUSE view.
   - In 4 of those 7 the differing object is unreadable.
   - Do not use them for Combine.
+
+
+## Completed fresh synthetic inference validation
+
+The fresh test worker reached the Claude API limit after completing the useful tests; its status notification did not include a final handoff. Parent inspected the saved summaries, command receipts and driver logs directly. No additional fits were started. Evidence: [CERNBox synthetic validation](https://cernbox.cern.ch/files/spaces/eos/user/c/cgupta/HToWW/noctag_slimfw_20261129/inference_final_20261129_0141_0175), EOS path `/eos/user/c/cgupta/HToWW/noctag_slimfw_20261129/inference_final_20261129_0141_0175`.
+
+Fresh v2 toys for two eras (2022preEE/postEE), each arm, were written with the local-staging writer and audited with native ROOT. These are invented toy inputs, not real analysis cards or a test of the four-era analysis. Completed outputs:
+
+| Software path | Saved evidence | Outcome |
+| --- | --- | --- |
+| Native ROOT/card audit, A and B | `audit_A/audit.json`, `audit_B/audit.json` | Both pass; declared warnings/not-checked items remain |
+| Full/rate-only/stat-only limits, each era and their combination, A and B | `limits_{A,B}_rmax1000/summary.json`, `commands.json` | 36 commands per arm, all exit zero; all quantiles pass the independent-rMax stability guard |
+| A/B limit rendering | `limits_plot_AB_rmax1000/` | PNG/PDF and numbers produced |
+| B FitDiagnostics, standard Impacts, plotImpacts and custom renderers at Asimov r=1 and r=0 | `impacts_B_r10/summary.json`, `commands.json` | 11 commands exit zero; fit_s/fit_b status zero and covQual three at both injections |
+| A same path at Asimov r=1 | `impacts_A_r1/summary.json`, `commands.json` | Six commands exit zero; fit_s/fit_b status zero and covQual three |
+
+The source snapshot in `src/` records b0cc169 inputs; successful limit calls explicitly used `--r_max 1000`. The subsequent source patch changes that default from 100000 to 1000 and updates the instability test to request 100000 explicitly. The stability algorithm, fit model and command semantics are unchanged. The range scan in `diag_rmax_scan/` and `logs/d1_rmax_scan.log` shows why: even distinct-shape toys could yield wrong quantiles at the huge upper bound with no warning. Initial `limits_A/`, `limits_B/` and their failed/partial attempts are retained and superseded by the `_rmax1000` directories.
+
+This supersedes the earlier statement that standard Impacts and the fixed renderer had never completed. It does not validate real no-tag physics, all four eras, the analysis-policy path, or the missing full production/training/scoring chain. No real no-tag model, card, limit or impact exists. Grid credentials and sufficient storage are still prerequisites for production.
+
+
+Parent follow-up on the integrated driver: the explicit rMax=100000 instability negative test returned exit 2 with `depends on rMax`, wrote `failure.json` and no `summary.json`. Saved in `parent_instability_guard/` under the fresh validation root, with `test.log` and `source_sha256.json`. A compact `parent_completion_receipt.json` records the checked successful summary hashes and command counts. This was a focused test of changed source; completed positive fits and unchanged unit suites were not rerun.

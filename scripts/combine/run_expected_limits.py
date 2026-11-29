@@ -106,7 +106,8 @@ def stability_rerun(rc, a, ws, fd, name, tag, mtok, q):
 
     An ill-conditioned likelihood (e.g. degenerate nuisances) can give an
     AsymptoticLimits result that depends on the r range without any warning in
-    the log; seen on a toy card (2.489 at rMax 1e5 vs 0.538 at rMax 54)."""
+    the log; seen on toy cards at rMax 1e5 (toy v1: 2.489 vs 0.538 at rMax 54; well-conditioned
+    toy v2: median 2.089 vs 0.583, while rMax 2..1e4 agree to 0.5 %)."""
     if a.stability_tol <= 0:
         return dict(checked=False, reason='--stability_tol 0')
     r2 = a.stability_rmax_factor * q['0.975']
@@ -143,7 +144,10 @@ def main(argv=None):
     p.add_argument('--mass', type=float, default=125.0,
                    help='label only (cards have no mass dependence); default 125, 125.09 was used historically')
     p.add_argument('--r_min', type=float, default=0.0)
-    p.add_argument('--r_max', type=float, default=100000.0)
+    p.add_argument('--r_max', type=float, default=1000.0,
+                   help='upper r bound of every AsymptoticLimits call (default 1000). rMax=1e5 gave wrong, '
+                   'rMax-dependent quantiles without any warning on well-conditioned synthetic toys '
+                   '(stable from rMax 2 to 1e4); raise it only if q97.5 approaches it (that is refused)')
     p.add_argument('--free_rate_process', default='tt', help='process whose free rateParam must be present')
     p.add_argument('--stability_rmax_factor', type=float, default=20.0,
                    help='rerun every limit with rMax = factor x the 97.5%% quantile')

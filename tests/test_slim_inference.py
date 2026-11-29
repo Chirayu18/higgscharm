@@ -388,14 +388,16 @@ class TestCombineToy(Tmp):
         st = {c['status'] for c in checks if c['id'] == 'root_readability'}
         self.assertTrue(st and st <= {'pass', 'fail'}, st)   # ran with PyROOT; verdict is per file
 
-    @unittest.skipUnless(os.environ.get('HTOWW_DEGENERATE_CARD'), 'needs HTOWW_DEGENERATE_CARD (toy v1 card)')
+    @unittest.skipUnless(os.environ.get('HTOWW_DEGENERATE_CARD'),
+                         'needs HTOWW_DEGENERATE_CARD (a toy card unstable at rMax 1e5)')
     def test_rmax_instability_refused(self):
-        # toy v1 2023postBPix: degenerate pileup/JES/muon-ID shapes; Combine gives 2.489 at
-        # rMax 1e5 and 0.538 at rMax 54 with no warning. The stability rerun must refuse it.
+        # Combine AsymptoticLimits at rMax 1e5 gave wrong quantiles with no warning (toy v1 2023postBPix:
+        # 2.489 vs 0.538; toy v2 A seed 7 eras 2022preEE,2022postEE, card 2022preEE: 2.089 vs 0.583).
+        # The stability rerun must refuse it; rMax is set explicitly (the default is now 1000).
         out = self.tmp / 'lim_unstable'
         p = subprocess.run([sys.executable, str(ROOT / 'scripts/combine/run_expected_limits.py'), '--arm', 'A',
                             '--input_kind', 'synthetic_toy', '--modes', 'full', '--output', str(out),
-                            '--card', '2023postBPix=' + os.environ['HTOWW_DEGENERATE_CARD']],
+                            '--r_max', '100000', '--card', 'unstable=' + os.environ['HTOWW_DEGENERATE_CARD']],
                            capture_output=True, text=True)
         self.assertEqual(p.returncode, 2, p.stdout[-1000:] + p.stderr[-1000:])
         self.assertIn('depends on rMax', json.loads((out / 'failure.json').read_text())['error'])

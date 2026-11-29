@@ -701,7 +701,7 @@
     },
     {
       "path": "scripts/combine/run_expected_limits.py",
-      "sha256": "2aa18e69f03c35eb1335c0ac859274fd04376962ea11e5a9495bf84ebed85890",
+      "sha256": "32032e1aed0215320a4da9a51eb2cfb930d392efaaa5062740a0dd19e66edea4",
       "note": "New blind-inference tool or synthetic regression fixture; no original CERN baseline file."
     },
     {
@@ -731,7 +731,7 @@
     },
     {
       "path": "tests/test_slim_inference.py",
-      "sha256": "704580032737e74f050850aec7f973230226b66d4574b382a9df15f5de38524f",
+      "sha256": "902a4a48c4530f6c4d69bd2e3e9ae677bf271eb90ce504b801b0a79f907fec1b",
       "note": "New blind-inference tool or synthetic regression fixture; no original CERN baseline file."
     },
     {
