@@ -104,6 +104,14 @@ if __name__ == "__main__":
             f"/afs/cern.ch/user/{args.user[0]}/{args.user}/public/higgscharm/outputs/"
         )
 
+    # train: chunk shards go to job-local scratch and are merged into one parquet per
+    # tree before publishing (analysis/utils/slim_job_merge.py); run writes no parquet.
+    publish_location = output_location
+    if args.mode == "train":
+        import tempfile
+        scratch = Path(tempfile.mkdtemp(prefix="slim_", dir=os.environ.get("_CONDOR_SCRATCH_DIR")))
+        output_location = str(scratch / "shards") + "/"
+
     # load partition_fileset, run processor and save output
     with open(args.partition_json) as f:
         partition_fileset = json.load(f)
@@ -129,6 +137,12 @@ if __name__ == "__main__":
     )
     from analysis.processing_checks import check_input_entries
     out["execution_checks"] = check_input_entries(partition_fileset, out, args.year)
+    if args.mode == "train":
+        # publish the merged trees BEFORE the marker: a marker implies complete trees
+        from analysis.utils.slim_job_merge import merge_job_shards
+        shards = scratch / "shards"
+        published = merge_job_shards(shards, args.dataset, publish_location) if shards.is_dir() else {}
+        out["execution_checks"]["published_trees"] = published
     # coffea.util.save does not create directories; make sure the target exists.
     if not args.output_path:
         parser.error("--output_path is required to save the job output")

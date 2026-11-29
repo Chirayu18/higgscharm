@@ -1,5 +1,7 @@
-# Inclusive 4FS + 3FS retention. Apply A or B selection explicitly offline.
-# A-specific scheme shape weights are retained; B ignores that nuisance.
+# Inclusive 4FS + 3FS retention; the signal arm (A or B) is chosen at inference/cards
+# (--arm), or in the RUN job. A-specific scheme shape weights are retained; B ignores them.
+# tt_hdamp: alternative samples for the tt hDamp nuisance (combine.alternative_samples);
+# processed nominal-only, never trained on, never added to the tt yield.
 datasets:
   data:
   - muon
@@ -8,6 +10,7 @@ datasets:
   mc:
   - dy_nlo
   - tt
+  - tt_hdamp
   - singletop
   - ww
   - wz
@@ -1133,6 +1136,23 @@ combine:
       higgsbkg: 1.01
     xsec_hplusc_PDF:
       hplusc: 1.074
+  # Card policy (formerly scripts/combine/prescriptions/legacy_slim_nocjet_v1.yaml).
+  # Scale scope: QCD-scale variations shape-only for the earlier V2 background set only
+  # (higgsbkg, st, diboson, vjets); Chirayu, 17 Nov 2026, legacy-slim preparation note:
+  # "Earlier v2 background set. Note this that we use shape only scales for background".
+  # H+c signal keeps rate and shape. tt: free rateParam, no_theory [tt], no lumi; top_pt kept.
+  shape_only_systematics:
+    scalevar_muR: [higgsbkg, st, diboson, vjets]
+    scalevar_muF: [higgsbkg, st, diboson, vjets]
+    scalevar_muR_muF: [higgsbkg, st, diboson, vjets]
+  # Only the dilepton tt component has hDamp samples; the other tt is kept nominal.
+  alternative_samples:
+    tt_hdamp:
+      process: tt
+      nominal_samples: [TTto2L2Nu]
+      samples:
+        Up: [TTto2L2Nu_Hdamp418]
+        Down: [TTto2L2Nu_Hdamp158]
   smooth_shapes: false
   autoMCStats: 10
   output:

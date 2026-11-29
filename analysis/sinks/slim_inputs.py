@@ -65,6 +65,8 @@ class SlimInputs:
         if len(cfg.event_selection['categories']) != 1:
             raise ValueError('Slim trees carry no category key; exactly one category is supported')
         self.required_shifts = required_object_shifts(cfg, year)
+        from scripts.combine.alternative_templates import alternative_sample_names
+        alternatives = alternative_sample_names(cfg.combine)
         frozen = (inventory.get('required_object_shifts') or {}).get(year)
         if frozen is None or sorted(frozen) != self.required_shifts or len(set(frozen)) != len(frozen):
             raise ValueError(f'{year}: inventory required_object_shifts {frozen} differ from the '
@@ -125,9 +127,11 @@ class SlimInputs:
                 raise ValueError(f'{path}: invalid per-shift row accounting')
             if any(set(c) != chunks for c in shifts.values()):
                 raise ValueError(f'{path}: shift not evaluated on every chunk')
-            if sample_kind(sample, datasets[sample]) == 'mc' and sorted(shifts) != self.required_shifts:
-                missing = sorted(set(self.required_shifts) - set(shifts))
-                extra = sorted(set(shifts) - set(self.required_shifts))
+            # alternative samples (e.g. tt hDamp) are processed nominal-only by design
+            required = [] if sample in alternatives else self.required_shifts
+            if sample_kind(sample, datasets[sample]) == 'mc' and sorted(shifts) != required:
+                missing = sorted(set(required) - set(shifts))
+                extra = sorted(set(shifts) - set(required))
                 raise ValueError(f'{path}: object shifts differ from the frozen inventory '
                                  f'(missing {missing}, unexpected {extra})')
             for shift, count in counts.items():
@@ -156,18 +160,29 @@ class SlimInputs:
             for key, want in wants.items():
                 if md.get(key) != want:
                     raise ValueError(f'{path}: incompatible parquet {key}')
-            sample, shift, chunk = md.get('sample'), md.get('shift'), md.get('chunk')
-            if (sample, chunk) not in self.owners:
-                raise ValueError(f'{path}: orphan sample/chunk/shift')
-            marker, lfns = self.owners[sample, chunk]
-            if (marker, shift) not in self.expected:
-                raise ValueError(f'{path}: orphan sample/chunk/shift')
-            if store_path(md.get('source_file', '')) not in lfns:
-                raise ValueError(f'{path}: source file not in owning partition')
-            key = sample, chunk, shift
-            if key in keys:
-                raise ValueError(f'{path}: duplicate chunk/shift tree')
-            keys.add(key)
+            sample, shift = md.get('sample'), md.get('shift')
+            # A job-merged tree lists its chunks (row order); an unmerged shard is one chunk.
+            parts = (json.loads(md['chunks']) if 'chunks' in md else
+                     [dict(chunk=md.get('chunk'), source_file=md.get('source_file', ''), rows=pf.metadata.num_rows)])
+            if not parts or sum(int(x['rows']) for x in parts) != pf.metadata.num_rows:
+                raise ValueError(f'{path}: per-chunk rows differ from the file')
+            owners = set()
+            for part in parts:
+                chunk = part['chunk']
+                if (sample, chunk) not in self.owners:
+                    raise ValueError(f'{path}: orphan sample/chunk/shift')
+                marker, lfns = self.owners[sample, chunk]
+                owners.add(marker)
+                if (marker, shift) not in self.expected:
+                    raise ValueError(f'{path}: orphan sample/chunk/shift')
+                if store_path(part.get('source_file', '')) not in lfns:
+                    raise ValueError(f'{path}: source file not in owning partition')
+                key = sample, chunk, shift
+                if key in keys:
+                    raise ValueError(f'{path}: duplicate chunk/shift tree')
+                keys.add(key)
+            if len(owners) != 1:
+                raise ValueError(f'{path}: one tree mixes chunks of several jobs')
             applied = bool(cfg.negrw and sample_kind(sample, datasets[sample]) == 'mc'
                            and _dataset_matches(sample, cfg.negrw.get('datasets')))
             if md.get('negrw_applied') != ('true' if applied else 'false'):
@@ -246,3 +261,107 @@ class SlimInputs:
                     cols[k] = table[k].to_numpy()
             mask = arm_mask(sample, cols, routeb, arm)
             yield table.filter(pa.array(mask)), md, applied
+
+
+def merged_dir(workflow, year, root):
+    """Per-sample/shift merged trees written by run_postprocess.py --mode train."""
+    return Path(root) / 'outputs' / f'{workflow}__train_merged' / year
+
+
+def write_merged(source, dest, inventory_sha256):
+    """Merge validated job trees per (sample, shift) into <dest>/<shift>/<sample>.parquet.
+
+    source: a fully validated SlimInputs (per-chunk/shift coverage already proven).
+    Also writes samples.coffea (full-generated sums, coverage, per-shift counts) and
+    summary.json (provenance and rows per tree), which MergedSlimInputs re-checks.
+    """
+    from coffea.util import save
+    dest = Path(dest)
+    groups = {}
+    for path, md, applied in source.paths:
+        groups.setdefault((md['sample'], md['shift']), []).append(path)
+    rows = {}
+    for (sample, shift), paths in sorted(groups.items()):
+        tables = []
+        chunks = []
+        for p in sorted(paths):
+            t = pq.read_table(p)
+            md = {k.decode(): v.decode() for k, v in (t.schema.metadata or {}).items()}
+            chunks += (json.loads(md['chunks']) if 'chunks' in md else
+                       [dict(chunk=md['chunk'], source_file=md['source_file'], rows=t.num_rows)])
+            tables.append(t)
+        # merge_tree checks that the per-tree metadata agrees; then record every chunk
+        from analysis.utils.slim_job_merge import _concat
+        common = {k.decode(): v.decode() for k, v in (tables[0].schema.metadata or {}).items()}
+        for t in tables[1:]:
+            other = {k.decode(): v.decode() for k, v in (t.schema.metadata or {}).items()}
+            keep = ('chunks', 'chunk', 'source_file')
+            if {k: v for k, v in other.items() if k not in keep} != {k: v for k, v in common.items() if k not in keep}:
+                raise ValueError(f'{sample}/{shift}: job trees disagree in metadata')
+        table = _concat(tables)
+        common.update(chunks=json.dumps(chunks), chunk='merged', source_file='merged',
+                      inventory_sha256=inventory_sha256)
+        table = table.replace_schema_metadata({k.encode(): v.encode() for k, v in common.items()})
+        out = dest / shift / f'{sample}.parquet'
+        out.parent.mkdir(parents=True, exist_ok=True)
+        pq.write_table(table, out)
+        rows[f'{sample}/{shift}'] = table.num_rows
+    save(source.output, str(dest / 'samples.coffea'))
+    summary = dict(year=source.year, folds=source.folds, features_hash=source.feature_hash,
+                   selection_hash=source.selection_hash, negrw_model_sha256=source.negrw_hash,
+                   routeb_stitching=source.routeb_provenance, required_object_shifts=source.required_shifts,
+                   markers=source.marker_count, inventory_sha256=inventory_sha256, rows=rows)
+    (dest / 'summary.json').write_text(json.dumps(summary, indent=1, sort_keys=True) + '\n')
+    return summary
+
+
+class MergedSlimInputs(SlimInputs):
+    """The same interface as SlimInputs, reading run_postprocess.py --mode train output.
+
+    Coverage was proven against every job marker when merging; here the merged
+    trees must reproduce exactly the per-sample/shift selected counts of the
+    accumulated markers, with the same provenance.
+    """
+    def __init__(self, directory, workflow, year, cfg, datasets, feature_hash,
+                 selection_hash, negrw_hash, routeb_provenance, folds=5):
+        directory = Path(directory)
+        if not (directory / 'summary.json').is_file():
+            raise ValueError(f'{directory}: no merged train output; run run_postprocess.py --mode train first')
+        summary = json.loads((directory / 'summary.json').read_text())
+        wants = dict(year=year, folds=folds, features_hash=feature_hash, selection_hash=selection_hash,
+                     negrw_model_sha256=negrw_hash, routeb_stitching=routeb_provenance,
+                     required_object_shifts=required_object_shifts(cfg, year))
+        bad = [k for k, v in wants.items() if summary.get(k) != v]
+        if bad:
+            raise ValueError(f'{directory}: merged inputs differ from this workflow in {bad}')
+        self.year, self.cfg, self.datasets, self.folds = year, cfg, datasets, folds
+        self.feature_hash, self.selection_hash = feature_hash, selection_hash
+        self.negrw_hash, self.routeb_provenance = negrw_hash, routeb_provenance
+        self.required_shifts = summary['required_object_shifts']
+        self.marker_count = summary['markers']
+        self.inventory_sha256 = summary['inventory_sha256']
+        self.output = load(str(directory / 'samples.coffea'))
+        self.paths, self.weight_variations = [], {}
+        seen = {}
+        for path in sorted(directory.glob('*/*.parquet')):
+            pf = pq.ParquetFile(path)
+            md = {k.decode(): v.decode() for k, v in (pf.schema_arrow.metadata or {}).items()}
+            sample, shift = md.get('sample'), md.get('shift')
+            if path.stem != sample or path.parent.name != shift or md.get('year') != year:
+                raise ValueError(f'{path}: misplaced merged tree')
+            if md.get('inventory_sha256') != self.inventory_sha256:
+                raise ValueError(f'{path}: merged from a different inventory')
+            applied = bool(cfg.negrw and sample_kind(sample, datasets[sample]) == 'mc'
+                           and _dataset_matches(sample, cfg.negrw.get('datasets')))
+            if md.get('negrw_applied') != ('true' if applied else 'false'):
+                raise ValueError(f'{path}: negrw applicability differs')
+            seen[f'{sample}/{shift}'] = pf.metadata.num_rows
+            md['path'], md['rows'] = str(path), str(pf.metadata.num_rows)
+            self.paths.append((str(path), md, applied))
+        if seen != {k: v for k, v in summary['rows'].items()}:
+            raise ValueError(f'{directory}: merged trees differ from the merge summary')
+        for sample, entry in self.output['samples'].items():
+            for shift, count in entry.get('selected_events_by_shift', {}).items():
+                if count != seen.get(f'{sample}/{shift}', 0):
+                    raise ValueError(f'{sample}/{shift}: {seen.get(f"{sample}/{shift}", 0)} merged rows, '
+                                     f'markers recorded {count}')

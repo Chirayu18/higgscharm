@@ -67,6 +67,10 @@ class BaseProcessor(processor.ProcessorABC):
         if self._routeb is not None:
             self._routeb_provenance = _routeb_provenance(workflow)
         self.histograms = HistBuilder(self.workflow_config).build_histogram()
+        # Alternative samples (combine.alternative_samples, e.g. tt hDamp) replace a nominal
+        # sample in one nuisance's templates only: nominal tree, no object shifts or weight variations.
+        from scripts.combine.alternative_templates import alternative_sample_names
+        self._alternatives = alternative_sample_names(self.workflow_config.combine)
         # lazily-loaded neg-weight reweighting ensemble (see _score_negrw)
         self._negrw_bundle = None
         # sha256 of the negrw model bytes RUN actually scored with (_negrw_model_identity)
@@ -100,18 +104,20 @@ class BaseProcessor(processor.ProcessorABC):
             events = events[stitch_keep]
         # Every chunk falls through, even with no kept event, so the per-shift
         # coverage and full-generated sums below stay complete.
+        from analysis.filesets.utils import get_dataset_config
+        from analysis.sinks.hww import dataset_info
+        sample, info = dataset_info(events.metadata["dataset"], get_dataset_config(self.year))
         vetoed_events, shifts = object_corrector_manager(
             events=events,
             year=self.year,
             corrections_config=self.workflow_config.corrections_config,
         )
+        if sample in self._alternatives:
+            shifts = [(c, sh) for c, sh in shifts if sh is None]
         output = processor.accumulate(
             self.process_shift(update(vetoed_events, collections), shift)
             for collections, shift in shifts
         )
-        from analysis.filesets.utils import get_dataset_config
-        from analysis.sinks.hww import dataset_info
-        sample, info = dataset_info(events.metadata["dataset"], get_dataset_config(self.year))
         # BEFORE veto and selections, once per chunk, including zero-selection chunks.
         # FULL chunk (events_full), never the stitch-masked events: F_s must count every generated event.
         stats = {"sumw": float(ak.sum(events_full.genWeight)) if self.is_mc else float(len(events_full)),
@@ -292,7 +298,7 @@ class BaseProcessor(processor.ProcessorABC):
         if self.mode == "run":
             scores = self._models.score(matrix(cols), event)
             weight_map = ({"nominal": nominal} if shift is None else {shift: nominal})
-            if self.is_mc and shift is None:
+            if self.is_mc and shift is None and sample not in self._alternatives:
                 weight_map.update({v: np.asarray(weights.weight(v), dtype=np.float64)
                                    for v in sorted(weights.variations)})
             combine = self.workflow_config.combine
@@ -328,7 +334,7 @@ class BaseProcessor(processor.ProcessorABC):
                           process=[info["process"]] * len(events), sample=[sample] * len(events))
             arrays.update(labels(info["process"].strip(),
                                  self.workflow_config.mva["labels"]["process_groups"], len(events)))
-            if shift is None and self.is_mc:
+            if shift is None and self.is_mc and sample not in self._alternatives:
                 arrays.update({"weight_" + v: weights.weight(v) for v in sorted(weights.variations)})
             if self._routeb is not None and self._routeb.defer_selection and self._routeb.scheme_of(sample):
                 arrays["gen_routeb_cjet_multiplicity"] = np.asarray(ak.to_numpy(events.gen_routeb_cjet_multiplicity), dtype=np.int64)

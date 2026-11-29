@@ -79,7 +79,7 @@ class InclusiveAB(unittest.TestCase):
    from analysis.stitching.hplusc_routeb import RouteBConfig
    p._routeb=RouteBConfig.from_workflow('hww_legacy_slim_ab');p._routeb_provenance=None;p._models=None
    p._feature_hash=p._selection_hash='h';p.workflow_config=type('C',(),{'negrw':None,'corrections_config':{}})()
-   p._routeb_scheme=lambda d:(scheme,sample)
+   p._routeb_scheme=lambda d:(scheme,sample);p._alternatives=set()
    seen=[]
    sums,keep=chunk_sums(w,n,scheme)
    with patch('analysis.stitching.hplusc_routeb.event_sums',return_value=(sums,keep,n)),patch('analysis.processors.base.object_corrector_manager',side_effect=lambda **kw:(kw['events'],[({},None)])),patch('analysis.processors.base.update',side_effect=lambda e,c:e),patch('analysis.sinks.hww.dataset_info',return_value=(sample,{})),patch('analysis.filesets.utils.get_dataset_config',return_value={}):
