@@ -150,7 +150,7 @@ Outputs include `scored.coffea`, `scoring_policy.json`, and `cards/{datacard.txt
 
 ## Stage 5: limits and every plot
 
-The slim plotting, performance, A/B comparison, closure and artifact-publication tools are included; their commands and limits are below. The parameterized limit/diagnostic tools are still being implemented separately at this snapshot. Do not use `drive_combine.py` for this route: it hardcodes mass 120. Do not present historical limits as new-route results. The future command receipt must record mass, expected signal, Asimov/blind settings, full/stat-only/rate-only definitions, exact commands, exit codes, convergence and quantiles, input hashes and per-era/combined-card identities.
+The slim plotting, performance, A/B comparison, closure and artifact-publication tools are included; their commands and limits are below. The parameterized blind-limit, impacts/fit-diagnostic and card-audit tools are now included. Their synthetic validation is partial: read the inference evidence and ROOT readability blocker below before use. Do not use `drive_combine.py` for this route: it hardcodes mass 120. Do not present historical limits as new-route results. The future command receipt must record mass, expected signal, Asimov/blind settings, full/stat-only/rate-only definitions, exact commands, exit codes, convergence and quantiles, input hashes and per-era/combined-card identities.
 
 The required reproducible plot inventory is:
 
@@ -161,8 +161,8 @@ The required reproducible plot inventory is:
 | A/B yields and shapes | Complete separately scored arms, process/era/channel identities; GEN component provenance for composition | Implemented, no full-production result |
 | negrw closure and uncertainty diagnostics | Signed/corrected paired events and fit-bin shared-event/normalization covariance | Implemented, nominal-only diagnostic; no physics closure claim |
 | Template/systematic ratios and migrations | Audited ROOT/card plus source scoring/shift metadata | Implemented, no full-production result |
-| Expected limits, per era and Run 3 | Successful blind expected fits with recorded mass and nuisance treatment | Tool pending integration; no real cards |
-| Impacts, pulls, prefit/postfit | Proper Combine procedure and recorded Asimov hypothesis | Tool pending integration; no real fit |
+| Expected limits, per era and Run 3 | Successful blind expected fits with recorded mass and nuisance treatment | Implemented; toy validation partial; no real cards |
+| Impacts, pulls, prefit/postfit | Proper Combine procedure and recorded Asimov hypothesis | Implemented; full toy impacts not yet completed; no real fit |
 
 Each plot must have a numbers JSON, source/input/model hashes, exact producing command and new output path. Save large artifacts and PNG/PDF on EOS with CERNBox links; keep source and compact manifests in git. A synthetic toy plot demonstrates the tool, not the analysis result. No figure should claim that A or B models nature better from these software checks alone.
 
@@ -307,3 +307,107 @@ The initial nine-test author log is `/tmp/cgupta_slim_plots_20261129/logs/tests_
 The real pilot plotting check used a derived scratch inventory with the missing required-shift key added from frozen evidence. Its partial-coverage figures are software diagnostics, not full-production plots. Missing configured weight shapes were reported: `higgs_plus_c` everywhere, and `top_pt` for non-tt pilot samples. Before building full cards, establish their applicability from the correction configuration and explicitly record justified not-applicable entries; do not add blanket exceptions to make a card pass.
 
 Remaining plotting boundaries: unweighted performance only (prediction row order has not been proven for attaching physics weights); no hDamp contribution or free tt rate in the prefit band; per-era A/B comparison; nominal-only negrw closure; no real no-tag trained-model or fit result. The reader checks the complete configured MC shift set but not an independently expected data shift set. Plotting ignores data shifts.
+
+
+## Inference commands and validation limits
+
+Run the audit in the Combine CMSSW environment with PyROOT and `--root_check require`; uproot-only readability is insufficient. The commands below are interfaces, not completed real-analysis runs.
+
+Environment
+- Audit / renderers: coffea container (`run_c` in
+  `/eos/user/c/cgupta/HToWW/noctag_slimfw_20261129/dev/env.sh`) or any python with uproot+matplotlib
+  (the CMSSW_14_1_0_pre4 python3 has uproot 5.6.6 and matplotlib).
+- Fits: `source /cvmfs/cms.cern.ch/cmsset_default.sh; cd /afs/cern.ch/user/c/cgupta/CMSSW_14_1_0_pre4/src; eval "$(scram runtime -sh)"`
+  (Combine v10.6.0, includes combineTool.py and plotImpacts.py). Write outputs to EOS, not AFS (AFS 97 %).
+- Do not use `drive_combine.py`, `freeze_scan.sh`, `make_impact_plot.py` (hard-coded mH120,
+  frozen-nuisance "impacts") for new numbers.
+
+Inputs per arm (A and B are separate models and separate runs): `$S/<ARM>/<ERA>/cards/{datacard.txt,templates.root,template_policy.json}`
+from `score_slim.py` (S9), and the approved policy `scripts/combine/prescriptions/legacy_slim_nocjet_v1.yaml`.
+
+## S10a Card/template audit (before any fit) — G-12
+```bash
+# in cmsenv (PyROOT needed for root_readability; CMSSW python3 has uproot/matplotlib/yaml)
+python3 $SRC/scripts/combine/audit_cards.py --arm $ARM --root_check require \
+  --policy scripts/combine/prescriptions/legacy_slim_nocjet_v1.yaml --plots --root_check require \
+  --card 2022preEE=$S/$ARM/2022preEE/cards/datacard.txt --card 2022postEE=... \
+  --card 2023preBPix=... --card 2023postBPix=... \
+  [--compare 2022preEE=<another card of the same era, e.g. a rebuilt card>] \
+  --output $OUT/audit_$ARM
+```
+Exit 0 only if no check fails. `audit.json`: pass/fail/warn/not_checked per check and era;
+`audit_numbers.json`: rates, n_eff, Up/Down/nominal ratios, varied cells, per-channel object-shift
+yields; `plots/<era>/<nuisance>.{png,pdf}`. Expected warnings with the current writer:
+`dead_shape_cells` (weight shapes such as top_pt get a `1` in every column; non-tt columns are
+Up==Down==nominal). `root_readability` opens every key with PyROOT, as Combine does: on synthetic toy files written by
+uproot 4.3.7 (coffea container) through `make_combine_inputs.write_root`, 2 of 5136 objects were readable by
+uproot but not by ROOT 6.30 (`R__unzip_header: error in header`); text2workspace then fails. Run the audit with
+`--root_check require` on every analysis card. Always `not_checked`: `migrations_event_level` (needs per-event shifted scores),
+`compare_nominal_parity` without `--compare`.
+
+## S10b Blind expected limits — G-08
+```bash
+python3 $SRC/scripts/combine/run_expected_limits.py --arm $ARM --input_kind analysis \
+  --card 2022preEE=$S/$ARM/2022preEE/cards/datacard.txt ... (4 eras) \
+  --group y2022=2022preEE,2022postEE --group y2023=2023preBPix,2023postBPix \
+  --modes full,rate_only,stat_only --mass 125 [--r_max 100000] --output $OUT/limits_$ARM
+python3 $SRC/scripts/combine/render_limits.py --summary $OUT/limits_A/summary.json \
+  --summary $OUT/limits_B/summary.json \
+  --groups 2022preEE,2022postEE,2023preBPix,2023postBPix,y2022,y2023,all --output $OUT/limits_plot
+```
+- Per mode, per era a variant card with absolute shape paths (`cards/<mode>/<era>/datacard.txt`), then per group
+  `combineCards.py y<era>=...` → `text2workspace.py -m 125` →
+  `combine -M AsymptoticLimits -t -1 --run blind --expectSignal 0 -m 125 --rMin 0 --rMax 100000`.
+- Modes: full = card unchanged; rate_only = shape rows removed (lnN, autoMCStats, rateParam kept; same content
+  as the historical rate_systematics cards); stat_only = all lnN/shape rows removed (autoMCStats and the
+  free tt rateParam kept; same as the historical stat_only cards). Card derivation, not `-S 0` or freezing.
+- The free tt rateParam is required in every card and every combined card; combineCards merges it into one
+  parameter shared by the eras of a group.
+- `--mass` only names outputs (the cards have no mass dependence); the historical B limits used 125.09.
+- `--input_kind analysis` refuses cards without `template_policy.json` having `signal_arm=$ARM` and
+  `diagnostic_model=false`. An arm A card must have `xsec_hplusc_3FS_4FS`; an arm B card must not.
+- Outputs: `inputs.json` (sha256 of cards, ROOT, policies), `commands.json` (argv, cwd, return code, log path +
+  sha256, failure lines), `exit_codes.json`, `logs/`, `summary.json` (quantiles 2.5/16/50/84/97.5 %, hashes of
+  every limit file, workspace, combined card; environment; tool hashes). On any failure: `failure.json`, exit 2,
+  no summary. Refused: nonzero exit, failure line in a log, missing/duplicate/nonfinite/nonpositive/unordered
+  quantile, observed entry, 97.5 % quantile at ≥ 0.99·rMax, a result that moves by more than 1 % when
+  rerun at rMax = 20 × q97.5 (`--stability_rmax_factor`, `--stability_tol`; catches an ill-conditioned
+  likelihood that Combine reports without warning: toy v1 gave 2.489 at rMax 1e5 and 0.538 at rMax 54), relative or missing shape path, unsupported card
+  directive. Renderer: `expected_limits.{png,pdf}` and `numbers.json`; refuses non-validated summaries.
+
+## S11 Impacts, pulls/constraints, prefit/postfit — G-09
+```bash
+python3 $SRC/scripts/combine/run_impacts.py --card $OUT/limits_$ARM/fits/full/all/combined.txt \
+  --input_kind analysis --mass 125 --r_min <-R> --r_max <R> --asimov_r 1,0 \
+  [--include_free_params] [--parallel 8] --output $OUT/impacts_$ARM
+```
+- Standard procedure: FitDiagnostics (`--saveShapes --saveWithUncertainties --saveNormalizations`) and
+  `combineTool.py -M Impacts --doInitialFit / --doFits / -o impacts.json` with `--robustFit 1`, then
+  `plotImpacts.py`; all on the Asimov dataset `-t -1 --expectSignal X` for X = 1 and 0. No data is fitted.
+  On an Asimov dataset pulls are zero by construction; constraints and impacts carry the information.
+- r range is required (no default): pick it from the expected limit (e.g. ±3× the median); the run refuses a
+  best fit at the boundary.
+- `--include_free_params` adds `--allPars` so the free tt rateParam gets an impact entry.
+- prop_bin* (autoMCStats) are fitted and kept in `impacts.json`; `impacts_ranked.json` and all plots exclude them.
+- Refused: fit_s/fit_b status ≠ 0 or covQual < 3 (`--allow_cov_qual 2` accepts forced-posdef and records it),
+  nonfinite parameters, a card nuisance without an impact entry, nonfinite impacts.
+- Outputs per `asimov_r<X>/`: `fitDiagnostics_asimov_r<X>.root`, `fit_summary.json` (status, covQual, pulls,
+  constraints), `plots/{pulls_fit_b,pulls_fit_s,prepostfit_<channel>}.{png,pdf}` + `plots.json`,
+  `impacts.json`, `impacts_ranked.json`, `impacts_ranked.pdf` (plotImpacts),
+  `plots_impacts/impacts_top.{png,pdf}`; top-level `commands.json`, `summary.json` or `failure.json`.
+
+
+### Inference evidence and current ROOT blocker
+
+Worker handoff/source hashes: `/tmp/cgupta_slim_inference_20261129/{HANDOFF.md,SOURCES.sha256}`. Durable logs and toy outputs: `/eos/user/c/cgupta/HToWW/noctag_slimfw_20261129/inference_20261129/`. Source hashes of the integrated files match the handoff. Existing author-run tests were inspected, not rerun by the parent.
+
+Container unit log `logs/unit_container_r3.log`: 17 passed, two Combine tests skipped. Affected checks after later changes passed in `unit_container_r4_root_check.log` (one), `unit_container_r5_audit.log` (four), and `unit_container_r6_cards.log` (nine TestCards). Each log has a source-hash sidecar. Toy arm-B limits completed for four eras and 2022/2023/all-era combinations in three modes, before the final stability guard. These are synthetic software tests, not analysis limits.
+
+Two issues prevent an end-to-end readiness claim:
+
+1. Three toy arm-A histogram objects written through the shared uproot-4.3.7 writer could be read by uproot but failed ROOT-6.30 decompression. `text2workspace.py` correctly failed. This is not established for real cards (none exist), but the shared writer makes it a downstream risk. The audit now tests PyROOT readability. Do not fit a real card unless every referenced object passes that check. Root cause and writer fix remain under investigation; do not replace a bad histogram with nominal or ignore the error.
+2. A degenerate toy gave a wrong, rMax-dependent limit without a warning. The driver now reruns each limit with rMax=20 times its upper expected quantile and refuses a >1% quantile change. The original arm-A seed-11 summary and `limits_plot_toy_AB` are superseded and must not be reused. Distinct-shape v2 toys and a negative instability test were added. The stability rerun is a numerical diagnostic, not a proof of physics validity.
+
+FitDiagnostics converged on r=1 toys for both arms (status zero, covariance quality three), then the renderer failed. Its fix is included but has not completed the full impacts path. Standard `combineTool.py` Impacts and `plotImpacts.py` have not yet completed successfully. Stage 3 was still running at handoff on lxplus930, PID 2635810, log `logs/stage3_driver.log`; do not duplicate it while alive. Arm A's ROOT-readability failure skips its limits, so a combined A/B plot cannot succeed. The arm-B run is the useful pending end-to-end check.
+
+Additional boundaries: no real analysis-policy audit, no `--input_kind analysis` execution, no independent event-level migration check, and no standalone fit-renderer CLI validation. Card rates are rounded to four decimals by the existing writer; the audit allows the corresponding absolute rounding tolerance and reports this limitation. When eras are combined, the historical same-named tt rateParam is shared across eras; no new decorrelation is introduced.

@@ -676,6 +676,61 @@
       "path": "tests/test_slim_plot_tools.py",
       "sha256": "8012fcae42c83db99f6bb4e8c0892e133587b1d84519ae04bf51b852c39f76a2",
       "note": "New schema-3 plotting/publication tool or focused regression test; no original CERN baseline file."
+    },
+    {
+      "path": "scripts/combine/audit_cards.py",
+      "sha256": "74d4b3b06e1ab18a664be126420e0a6aaf1ca33df18a3fa9d42c8d023a9ac540",
+      "note": "New blind-inference tool or synthetic regression fixture; no original CERN baseline file."
+    },
+    {
+      "path": "scripts/combine/inference_common.py",
+      "sha256": "ccc9e3a8f4700c96d5770d446d69c6411c1c4dd364665b45251d3c2bc4798c99",
+      "note": "New blind-inference tool or synthetic regression fixture; no original CERN baseline file."
+    },
+    {
+      "path": "scripts/combine/render_fit_diagnostics.py",
+      "sha256": "5169a77189055184d6b69db4ffdf3418c7f5d7cef29ddc9d1ac73945ffaff45b",
+      "note": "New blind-inference tool or synthetic regression fixture; no original CERN baseline file."
+    },
+    {
+      "path": "scripts/combine/render_limits.py",
+      "sha256": "988dbd79e9e7e4f46f509416a7a1ca79722bb3d364365eb4372fe4729d318085",
+      "note": "New blind-inference tool or synthetic regression fixture; no original CERN baseline file."
+    },
+    {
+      "path": "scripts/combine/run_expected_limits.py",
+      "sha256": "2aa18e69f03c35eb1335c0ac859274fd04376962ea11e5a9495bf84ebed85890",
+      "note": "New blind-inference tool or synthetic regression fixture; no original CERN baseline file."
+    },
+    {
+      "path": "scripts/combine/run_impacts.py",
+      "sha256": "0b0b308bb03b6d3a2a029313a8a0bc68a9df605b48c430653b457fe58a2659f2",
+      "note": "New blind-inference tool or synthetic regression fixture; no original CERN baseline file."
+    },
+    {
+      "path": "tests/make_toy_slim_cards.py",
+      "sha256": "cc18900c23431ec728dc465a667e7c5e7babca2f8e5d1156b0a91fb4f2ec50c7",
+      "note": "New blind-inference tool or synthetic regression fixture; no original CERN baseline file."
+    },
+    {
+      "path": "tests/run_toy_combine_stage2.sh",
+      "sha256": "017c62a511b307e6ee5ca4b7870ea4127f66e1f2ba42d4bfd21369f8f2df99e1",
+      "note": "New blind-inference tool or synthetic regression fixture; no original CERN baseline file."
+    },
+    {
+      "path": "tests/run_toy_combine_stage3.sh",
+      "sha256": "0cfb52a7599be562a12a09f232405431deea3889647c91396885b14af5dd1832",
+      "note": "New blind-inference tool or synthetic regression fixture; no original CERN baseline file."
+    },
+    {
+      "path": "tests/run_toy_combine_validation.sh",
+      "sha256": "e04f7fbd4a0fbf203acba11100568674af62ffd26f8498c70abea7e9611e1ebb",
+      "note": "New blind-inference tool or synthetic regression fixture; no original CERN baseline file."
+    },
+    {
+      "path": "tests/test_slim_inference.py",
+      "sha256": "704580032737e74f050850aec7f973230226b66d4574b382a9df15f5de38524f",
+      "note": "New blind-inference tool or synthetic regression fixture; no original CERN baseline file."
     }
   ],
   "post_publication_updates": [
