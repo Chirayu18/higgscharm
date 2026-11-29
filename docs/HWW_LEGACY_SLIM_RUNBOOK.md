@@ -405,9 +405,57 @@ Container unit log `logs/unit_container_r3.log`: 17 passed, two Combine tests sk
 
 Two issues prevent an end-to-end readiness claim:
 
-1. Three toy arm-A histogram objects written through the shared uproot-4.3.7 writer could be read by uproot but failed ROOT-6.30 decompression. `text2workspace.py` correctly failed. This is not established for real cards (none exist), but the shared writer makes it a downstream risk. The audit now tests PyROOT readability. Do not fit a real card unless every referenced object passes that check. Root cause and writer fix remain under investigation; do not replace a bad histogram with nominal or ignore the error.
+1. Three toy arm-A histogram objects written through the shared uproot-4.3.7 writer could be read by uproot but failed ROOT-6.30 decompression. `text2workspace.py` correctly failed. This is not established for real cards (none exist), but the shared writer makes it a downstream risk. The audit now tests PyROOT readability. Do not fit a real card unless every referenced object passes that check. The subsequent storage diagnosis and local-staging fix below supersede the initial compatibility hypothesis; do not replace a bad histogram with nominal or ignore the error.
 2. A degenerate toy gave a wrong, rMax-dependent limit without a warning. The driver now reruns each limit with rMax=20 times its upper expected quantile and refuses a >1% quantile change. The original arm-A seed-11 summary and `limits_plot_toy_AB` are superseded and must not be reused. Distinct-shape v2 toys and a negative instability test were added. The stability rerun is a numerical diagnostic, not a proof of physics validity.
 
 FitDiagnostics converged on r=1 toys for both arms (status zero, covariance quality three), then the renderer failed. Its fix is included but has not completed the full impacts path. Standard `combineTool.py` Impacts and `plotImpacts.py` have not yet completed successfully. Stage 3 was still running at handoff on lxplus930, PID 2635810, log `logs/stage3_driver.log`; do not duplicate it while alive. Arm A's ROOT-readability failure skips its limits, so a combined A/B plot cannot succeed. The arm-B run is the useful pending end-to-end check.
 
 Additional boundaries: no real analysis-policy audit, no `--input_kind analysis` execution, no independent event-level migration check, and no standalone fit-renderer CLI validation. Card rates are rounded to four decimals by the existing writer; the audit allows the corresponding absolute rounding tolerance and reports this limitation. When eras are combined, the historical same-named tt rateParam is shared across eras; no new decorrelation is introduced.
+
+
+## ROOT publication fix and server-side validation
+
+# Runbook text: shared ROOT writer on EOS (make_combine_inputs.write_root / write_data_obs)
+
+Status: fix tested on SYNTHETIC toy cards only (agent-reported). No analysis card exists.
+
+## What the writer does now
+- `write_root` and `write_data_obs` build `templates.root` in a private directory on local scratch.
+  The directory is `$TMPDIR` if set, otherwise `/tmp`.
+- The finished file is then copied to the destination in one front-to-back pass,
+  into `.<name>.partial`, then fsync, a size check and `os.replace`.
+- uproot never opens the EOS destination. Signatures, histogram content, names, compression
+  (uproot default, ZLIB level 1) and the `data_obs` construction are unchanged.
+- A writer exception leaves the old destination untouched and no `.partial` behind.
+- Scratch needs about the size of one templates file (toy: 0.45 MB).
+- Why: uproot writes non-sequentially (it seeks back and overwrites in place). Written that way
+  through the EOS FUSE mount, the EOS server copy sometimes kept stale bytes inside one object,
+  while the writing node's FUSE view showed the right bytes.
+  - ROOT opens `/eos/...` over xrootd (`TNetXNGFile`), so it sees the server copy, and
+    text2workspace failed with `R__unzip_header: error in header`.
+  - uproot reading the server copy fails on the same objects.
+  - Evidence: `/eos/user/c/cgupta/HToWW/noctag_slimfw_20261129/root_writer_fix_v1_20261129`.
+
+## Checking a templates file (before any fit)
+1. Read the server copy, not the FUSE view. Use PyROOT on the `/eos/...` path (it goes through
+   xrootd) or a fresh `xrdcp` copy. A uproot read through FUSE on the writing node does not prove
+   the server copy is good.
+2. Run the existing audit with the ROOT check required:
+   `python3 scripts/combine/audit_cards.py --arm A|B --policy <policy.yaml> --root_check require --card ERA=<card> ... --output <NEW>`
+   It must report `root_readability: pass` for every era.
+3. Optional byte check: `xrdfs eosuser.cern.ch query checksum <file>` must equal `xrdadler32` of a
+   fresh `xrdcp` copy and of a FUSE `cp` copy.
+4. Optional full parity (bin by bin, flow bins included, uproot against PyROOT, exact):
+   - In the coffea container: `scripts/dump_uproot.py OUT.npz <xrdcp copy>=LABEL`
+   - Then in cmsenv: `scripts/root_parity.py --uproot OUT.npz --root /eos/.../templates.root=LABEL --out P.json`
+   - The scripts are in the evidence directory under `scripts/`. Exit 0 means pass.
+
+## Files written before this fix
+- Any `templates.root` written onto EOS by the old writer may have one bad object in the server
+  copy. That is about 1 file in 4 to 5 in the toy tests.
+- Re-generate the file with the fixed writer. Do not repair it by copying the FUSE view: that view
+  can be evicted or differ on another node.
+- The saved toy files under `inference_20261129/toy_cards` are left as they are. They are evidence.
+  - 7 of their 20 server copies differ from the lxplus930 FUSE view.
+  - In 4 of those 7 the differing object is unreadable.
+  - Do not use them for Combine.

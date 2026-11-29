@@ -422,7 +422,9 @@
     },
     {
       "path": "scripts/combine/make_combine_inputs.py",
-      "sha256": "c86f1df109aa7ce2543e117905027cce7b2499d54bb0c5de6078bf50557f0c4e"
+      "sha256": "2354059efdb5b894330dc99266249997d516a172054eacf388f37c7ae6f42d2e",
+      "source_sha256": "c86f1df109aa7ce2543e117905027cce7b2499d54bb0c5de6078bf50557f0c4e",
+      "note": "Local-scratch ROOT staging before sequential EOS publication; original CERN hash retained."
     },
     {
       "path": "scripts/combine/make_combine_inputs_v2.py",
@@ -731,6 +733,11 @@
       "path": "tests/test_slim_inference.py",
       "sha256": "704580032737e74f050850aec7f973230226b66d4574b382a9df15f5de38524f",
       "note": "New blind-inference tool or synthetic regression fixture; no original CERN baseline file."
+    },
+    {
+      "path": "tests/test_root_writer_staging.py",
+      "sha256": "dcbc15ac1e7bc7ffd93339a17e7855d3dd66e990e6114ec639636d5df9eed53b",
+      "note": "New ROOT staging regression; no baseline file."
     }
   ],
   "post_publication_updates": [

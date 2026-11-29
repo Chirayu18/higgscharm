@@ -20,8 +20,12 @@ Usage:
 """
 
 import argparse
+import contextlib
 import logging
+import os
+import shutil
 import sys
+import tempfile
 from collections import defaultdict
 from pathlib import Path
 
@@ -346,6 +350,38 @@ def process_sample(pq_path, sample, year, base_dir, classes, score_cols,
     return out
 
 
+@contextlib.contextmanager
+def _local_stage(root_path, copy_existing=False):
+    """Yield a path on local scratch; on clean exit copy it to root_path in ONE sequential pass.
+
+    uproot writes a ROOT file non-sequentially: it seeks back to rewrite the header, the
+    directory and its key list, and reuses freed segments while objects are added; update()
+    rewrites them in place again. Written that way straight onto EOS through the FUSE mount,
+    the EOS server copy can keep stale bytes over a few hundred bytes inside one object while
+    the writing node's FUSE view shows the intended bytes. ROOT opens /eos paths over xrootd
+    (TNetXNGFile), i.e. the server copy, so text2workspace hit `R__unzip_header: error in
+    header` on objects that uproot read fine through FUSE (uproot also fails on the xrootd
+    copy). Building the file on local disk (TMPDIR, else /tmp) and copying it once, front to
+    back, removes the in-place writes from EOS. Same bytes, same content, no compression change.
+    """
+    root_path = Path(root_path)
+    root_path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="htoww_root_stage_") as tmp:
+        local = Path(tmp) / root_path.name
+        if copy_existing:
+            shutil.copyfile(root_path, local)
+        yield local
+        partial = root_path.with_name(f".{root_path.name}.partial")
+        with open(local, "rb") as src, open(partial, "wb") as dst:
+            shutil.copyfileobj(src, dst, 4 << 20)
+            dst.flush()
+            os.fsync(dst.fileno())
+        if partial.stat().st_size != local.stat().st_size:
+            raise OSError(f"staged copy of {root_path} is {partial.stat().st_size} bytes, "
+                          f"expected {local.stat().st_size}")
+        os.replace(partial, root_path)
+
+
 def write_root(root_path, proc_hists, channels, processes, variations, edges):
     histograms = {}
     for ch in channels:
@@ -357,21 +393,20 @@ def write_root(root_path, proc_hists, channels, processes, variations, edges):
                 else:
                     hname = f"{ch}_{cp}_{var_name}"
                 histograms[hname] = to_uproot_th1(counts, sumw2, edges, hname)
-    root_path.parent.mkdir(parents=True, exist_ok=True)
-    with uproot.recreate(str(root_path)) as f:
+    with _local_stage(root_path) as local, uproot.recreate(str(local)) as f:
         for name, h in histograms.items():
             f[name] = h
     return len(histograms)
 
 
 def write_data_obs(root_path, proc_hists, channels, backgrounds, edges):
-    """Append per-channel Asimov bkg-only data_obs to the ROOT file."""
+    """Append per-channel Asimov bkg-only data_obs to the ROOT file (updated on local scratch)."""
     data = {}
     for ch in channels:
         counts = np.sum([proc_hists[ch][b]["nominal"][0] for b in backgrounds], axis=0)
         sumw2 = np.sum([proc_hists[ch][b]["nominal"][1] for b in backgrounds], axis=0)
         data[ch] = (counts, sumw2)
-    with uproot.update(str(root_path)) as f:
+    with _local_stage(root_path, copy_existing=True) as local, uproot.update(str(local)) as f:
         for ch, (counts, sumw2) in data.items():
             f[f"{ch}_data_obs"] = to_uproot_th1(counts, sumw2, edges, f"{ch}_data_obs")
     return {ch: data[ch][0].sum() for ch in channels}
