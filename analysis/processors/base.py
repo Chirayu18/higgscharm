@@ -142,6 +142,8 @@ class BaseProcessor(processor.ProcessorABC):
             output["provenance"]["negrw_policy"] = {"applied_to_weights"}
         if self._models:
             output["provenance"]["model_manifest_hash"] = {self._models.manifest_hash}
+            if self._models.stale:
+                output["provenance"]["stale_model"] = {self._models.stale}
         if self.mode == "run" and self.arm is not None:
             output["provenance"]["signal_arm"] = {self.arm}
         # G2 (2026-11-12): identity of the negrw model actually consumed ("disabled" without a negrw

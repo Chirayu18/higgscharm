@@ -1016,12 +1016,22 @@ mva:
       - V+Jets
 inference:
   framework: b-hive
-  model_version: hwwcom_multiclass_v11_2dcats
-  model_path: /eos/user/c/cgupta/EPR_task/b-hive/output/TrainingTask/HPlusCHToWW_2dcats/hwwcom_v11_2dcats_train/hwwcom_multiclass_v11_2dcats/SimpleMLP_MultiClass/epochs_30/nominal/best_model.pt
   bhive_path: /eos/home-c/cgupta/HToWW/b-hive
   bhive_config: HPlusCHToWW_2dcats
   bhive_model_name: SimpleMLP_MultiClass
   batch_size: 4096
+  # Registered k-fold model per signal arm (meta.yaml written by register_folds.py).
+  # Without an entry, <output_root>/registered_<arm>/meta.yaml is used.
+  # stale: knowingly trained on an older selection; hash/provenance checks are skipped
+  # (feature list, class order and fold scheme are still enforced) and outputs are
+  # labelled STALE. Remove these two entries once new A/B models are registered.
+  models:
+    A:
+      path: /afs/cern.ch/user/c/cgupta/bhive_prod_20261112_sol/A/registered_20261113/meta.yaml
+      stale: trained on the pre-MET-correction tagged selection (13 Nov); retrain on train-mode trees
+    B:
+      path: /afs/cern.ch/user/c/cgupta/bhive_prod_20261112_sol/B/registered_20261116/meta.yaml
+      stale: trained on the pre-MET-correction tagged selection (16 Nov); retrain on train-mode trees
 combine:
   discriminant: argmax_winner_score
   binning:

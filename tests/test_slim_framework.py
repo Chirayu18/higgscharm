@@ -251,7 +251,7 @@ class SlimFramework(SlimFixture):
         source = self.source()
         with self.assertRaisesRegex(ValueError, 'signal arm'):
             FoldModels(self.onnx_models('A').path, 'f', 's', CLASSES, 5, year=YEAR, slim_arm='B')
-        with self.assertRaisesRegex(ValueError, 'only by score_slim'):
+        with self.assertRaisesRegex(ValueError, 'needs a model trained from train-mode trees'):
             FoldModels(self.onnx_models('A').path, 'f', 's', CLASSES, 5, year=YEAR)
         with self.assertRaisesRegex(ValueError, 'trained on eras'):
             FoldModels(self.onnx_models('A', eras=['2023preBPix'], split_eras=['2023preBPix']).path,

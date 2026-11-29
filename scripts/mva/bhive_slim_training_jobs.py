@@ -41,7 +41,7 @@ def write_jobs(split, bhive_src, bhive_commit, data_path, output, analysis_src, 
     split, output = Path(split).resolve(), Path(output)
     manifest_path = split / 'split_manifest.json'
     manifest = json.loads(manifest_path.read_text())
-    if (manifest.get('source_mode') != 'legacy_slim' or manifest.get('legacy_slim_schema_version') != 3
+    if (manifest.get('source_mode') not in ('train', 'legacy_slim') or manifest.get('legacy_slim_schema_version') != 3
             or manifest.get('signal_arm') not in ('A', 'B') or manifest.get('workflow') != workflow
             or not manifest.get('input_manifest_sha256')):
         raise ValueError('Need a complete schema-3 split_slim.py output for this workflow (arm A or B)')

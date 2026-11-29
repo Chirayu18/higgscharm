@@ -63,7 +63,7 @@ def check_model_binding(models, arm, source, nominal_routeb_provenance=None, inp
         raise ValueError('Scoring fold count differs from slim inputs')
     if models.meta.get('diagnostic_only', False):
         return True
-    if td.get('source_mode') != 'legacy_slim' or td.get('legacy_slim_schema_version') != 3:
+    if td.get('source_mode') not in ('train', 'legacy_slim') or td.get('legacy_slim_schema_version') != 3:
         raise ValueError('Production slim scoring needs a model trained from schema-3 legacy-slim folds')
     if source.year not in td.get('split_eras', []) or sorted(td.get('split_eras', [])) != sorted(td.get('eras', [])):
         raise ValueError(f'Model split eras {td.get("split_eras")} do not cover {source.year}')

@@ -36,7 +36,7 @@ from slim_common import new_dir, output_manifest, sha256, write_json, cernbox
 def read_arm(directory, arm, era):
     directory = Path(directory)
     policy = json.loads((directory / 'scoring_policy.json').read_text())
-    if policy.get('signal_arm') != arm or policy.get('source_mode') != 'legacy_slim':
+    if policy.get('signal_arm') != arm or policy.get('source_mode') not in ('train', 'legacy_slim'):
         raise ValueError(f'{directory}: scoring_policy signal_arm {policy.get("signal_arm")} != {arm}')
     from coffea.util import load
     scored = load(str(directory / 'scored.coffea'))

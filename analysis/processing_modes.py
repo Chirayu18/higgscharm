@@ -6,7 +6,7 @@ Two processing modes:
   run    NanoAOD scored inline by a registered k-fold model into templates
 """
 from analysis.features.hww import signature, selection_signature
-from analysis.models.registry import FoldModels
+from analysis.models.registry import FoldModels, resolve_model
 
 MODES = ('train', 'run')
 
@@ -17,7 +17,9 @@ def add_arguments(parser):
     parser.add_argument('--folds', type=int, default=5, help='event modulo k folds, at least 2')
     parser.add_argument('--arm', choices=['A', 'B'], default=None,
                         help='RUN: H+c signal arm for inclusive A/B workflows (A: all 4FS; B: 4FS GEN0 + 3FS GEN>=1)')
-    parser.add_argument('--model_manifest', default=None, help='frozen k-fold ONNX meta.yaml (RUN only)')
+    parser.add_argument('--model_manifest', default=None,
+                        help='RUN: registered meta.yaml; default: workflow YAML inference.models.<arm>, '
+                             'then <output_root>/registered_<arm>/meta.yaml')
     parser.add_argument('--allow_diagnostic_model', action='store_true',
                         help='allow explicitly diagnostic ONNX models for local smoke tests')
 
@@ -33,7 +35,7 @@ def forwarded(args):
     return out
 
 
-def validate(config, mode, folds, manifest=None, diagnostic=False, year=None, arm=None, workflow=None):
+def validate(config, mode, folds, manifest=None, diagnostic=False, year=None, arm=None, workflow=None, root=None):
     if folds < 2 or folds > 32767:
         raise ValueError('folds must be in [2, 32767]')
     if mode not in MODES:
@@ -57,11 +59,12 @@ def validate(config, mode, folds, manifest=None, diagnostic=False, year=None, ar
         raise ValueError('RUN on an inclusive A/B workflow needs --arm A or --arm B')
     if arm is not None and (routeb is None or not routeb.defer_selection):
         raise ValueError('--arm applies only to inclusive A/B workflows (stitching.defer_selection)')
-    if not manifest:
+    if not manifest and not workflow:
         raise ValueError('RUN requires --model_manifest')
+    manifest, stale = resolve_model(workflow, arm, manifest, root) if workflow else (manifest, None)
     if year is None:
         raise ValueError('RUN validation needs the processing year (model era coverage)')
     if list(config.mva['labels']['process_groups']) != list(config.combine['classes']):
         raise ValueError('mva.labels.process_groups order differs from combine.classes')
     return FoldModels(manifest, signature(config), selection_signature(config),
-                      config.combine['classes'], folds, diagnostic, year=year, slim_arm=arm)
+                      config.combine['classes'], folds, diagnostic, year=year, slim_arm=arm, stale=stale)

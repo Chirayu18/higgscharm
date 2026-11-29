@@ -88,7 +88,7 @@ def prepare_split(sources, cfg, routeb, arm, output, k=5, luminosities=None, alt
     metadata = [(first[b'features_hash'], first[b'selection_hash'], first[b'folds'])]
     info = write_split(tables, metadata, paths, output, k)
     first = sources[0]
-    info.update(source_mode='legacy_slim', legacy_slim_schema_version=3, signal_arm=arm,
+    info.update(source_mode='train', legacy_slim_schema_version=3, signal_arm=arm,
                 eras=sorted(s.year for s in sources), negrw_policy='already applied; no rescoring',
                 classes=list(cfg.combine['classes']),
                 slim_provenance=dict(features_hash=first.feature_hash, selection_hash=first.selection_hash,

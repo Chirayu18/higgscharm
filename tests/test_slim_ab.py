@@ -58,7 +58,9 @@ class InclusiveAB(unittest.TestCase):
   from analysis.workflows.config import WorkflowConfigBuilder
   cfg=WorkflowConfigBuilder('hww_legacy_slim_ab').build_workflow_config()
   with self.assertRaisesRegex(ValueError,'needs --arm'):validate(cfg,'run',5,year='2022postEE',workflow='hww_legacy_slim_ab')
-  with self.assertRaisesRegex(ValueError,'requires --model_manifest'):validate(cfg,'run',5,year='2022postEE',arm='A',workflow='hww_legacy_slim_ab')
+  # no --model_manifest: the workflow YAML entry for the arm (the stale 13 Nov model) is used
+  models=validate(cfg,'run',5,year='2022postEE',arm='A',workflow='hww_legacy_slim_ab')
+  self.assertIn('retrain',models.stale)
   with self.assertRaisesRegex(ValueError,'does not score a model'):validate(cfg,'train',5,arm='A',workflow='hww_legacy_slim_ab')
   other=WorkflowConfigBuilder('hww_routeb_3fs4fs').build_workflow_config()
   with self.assertRaisesRegex(ValueError,'only to inclusive'):validate(other,'run',5,year='2022postEE',arm='A',workflow='hww_routeb_3fs4fs')

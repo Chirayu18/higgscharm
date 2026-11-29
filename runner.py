@@ -87,7 +87,7 @@ if __name__ == "__main__":
     from analysis.workflows.config import WorkflowConfigBuilder
     validate(WorkflowConfigBuilder(args.workflow).build_workflow_config(), args.mode, args.folds,
              args.model_manifest, args.allow_diagnostic_model, year=args.year, arm=args.arm,
-             workflow=args.workflow)
+             workflow=args.workflow, root=getattr(args, "output_root", None))
     args.output_format = "parquet" if args.mode == "train" else "coffea"
     if args.mode == "run" and args.allow_diagnostic_model and getattr(args, "submit", False):
         parser.error("Diagnostic models are local-test only; cannot submit them")

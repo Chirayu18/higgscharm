@@ -119,9 +119,9 @@ if __name__ == "__main__":
     args = parser.parse_args()
     from analysis.processing_modes import validate
     from analysis.workflows.config import WorkflowConfigBuilder
-    validate(WorkflowConfigBuilder(args.workflow).build_workflow_config(), args.mode, args.folds,
+    models = validate(WorkflowConfigBuilder(args.workflow).build_workflow_config(), args.mode, args.folds,
              args.model_manifest, args.allow_diagnostic_model, year=args.year, arm=args.arm,
-             workflow=args.workflow)
+             workflow=args.workflow, root=getattr(args, "output_root", None))
     args.output_format = "parquet" if args.mode == "train" else "coffea"
     if args.mode == "run" and args.allow_diagnostic_model and getattr(args, "submit", False):
         parser.error("Diagnostic models are local-test only; cannot submit them")
@@ -173,8 +173,9 @@ if __name__ == "__main__":
     # Create the directory the job will actually save into (mode-suffixed for TRAIN/RUN).
     args.output_path = make_output_directory(args, workflow_name=job_workflow)
     args.output_location = parquet_output_location(args)
-    if args.model_manifest:
-        args.model_manifest = str(Path(args.model_manifest).resolve())
+    if models is not None:
+        # The resolved registered model is frozen into the job arguments.
+        args.model_manifest = str(models.path)
     args.user = os.environ["USER"]
     args_file = job_dir / "arguments.json"
     with open(args_file, "w") as json_file:
