@@ -14,15 +14,16 @@ inference or fits. Run from the repository root in bash. Use a fresh output vers
 | `8f0454098fc2168a713ab8dac76a0330c9c35955` | Inclusive legacy-slim A/B plus MET edge handling | Ntuples/pilots, not an offline full-systematics scorer |
 | `bf0e75f6c254de3fdbd823afbba02fd79bd2fd7b` | Legacy-slim with one merged SR: Nc-jet channel split removed (decision 2026-11-27) | Same ntuple scope as `8f04540`; feature/selection hashes unchanged |
 
-This publication is a source-only replay of `bf0e75f` (child of `8f04540`) on the published `hww-analysis`
+The publication baseline is a source-only replay of `bf0e75f` (child of `8f04540`) on the published `hww-analysis`
 base; the original source SHAs are provenance references, not ancestors of this branch.
 The source came from the committed
 lxplus branches, with no uncommitted files imported. The canonical baseline checkout
 is `/afs/cern.ch/user/c/cgupta/higgscharm_thomas/higgscharm_thomas_new/higgscharm`;
 `/eos/user/c/cgupta/higgscharm` is an output root, not that git checkout. The laptop
 `~/higgscharm` on `NewWorkflows` is older. Do not run historical QUICKSTART v11 commands
-as though they reproduce current A/B results; in particular `make_combine_inputs_v2.py`
-and `drive_combine.py` are empty at the inspected baseline.
+as though they reproduce current A/B results. `make_combine_inputs_v2.py` and
+`drive_combine.py` now contain code, but `drive_combine.py` hardcodes mass 120;
+do not use it to reproduce the historical limits or the new route.
 
 To reproduce the saved nominal result, make a **separate checkout** at the full
 `5b25295...` SHA **from the CERN source repository** (that historical SHA is not
@@ -73,7 +74,7 @@ frozen campaign inventory for a reproduction, or explicitly generate/approve a n
 one. The workflow negrw model path below must be readable. Restored files are local
 runtime dependencies and must not be added to the publication branch.
 
-For the latest model-independent writer, after environment setup below:
+For the latest event-classifier-independent writer, after environment setup below:
 
 ```bash
 # Preparation only: choose a new absolute ROOT and verify filesets/proxy/quota first.
@@ -309,12 +310,28 @@ are central statistical/rate checks, not full-systematics or a stitching-only ga
 
 At `bf0e75f`, `runner.py -w hww_legacy_slim_ab -y 2022postEE --mode legacy_slim
 --folds 5 --eos --memory 6000 --nfiles 3 --output_root <NEW_ABSOLUTE_ROOT>` prepares
-model-independent shifted trees. The spelling is `legacy_slim`; `--slim_ntuple`
+event-classifier-independent shifted trees. The spelling is `legacy_slim`; `--slim_ntuple`
 does not activate this mode. The separate `hww_legacy_slim_ab_hdamp` workflow carries
 hDamp alternatives. Do not run its deferred inclusive workflow as TRAIN/RUN.
 All four legacy-slim workflows (`hww_legacy_slim_ab`, `_ab_hdamp`, `_b`, `_hdamp`) define one
 merged `SR_hplusc` plus five argmax CRs; slim trees carry no SR split variable, and
 `--mode legacy_slim` refuses a workflow with `combine.channel_splits`.
+The post-publication no-tag update (2026-11-27) removes the medium c-tag working-point
+cut in all four workflows. The base requires at least one good candidate jet with
+pT > 20 GeV, |eta| < 2.4, tight-lepton-veto jet ID and deltaR(lepton, jet) > 0.4.
+The legacy `cjets` collection name now denotes these untagged good jets; the separate
+`jets` collection still has pT > 30 GeV. Candidate selection remains max ParticleNet
+CvL, now over all good candidate jets. Feature names, candidate-based 2D SF treatment
+and one-hot definitions are retained; no all-jet SF product or new ranking rule is
+introduced by this selection-only update. Calibration provenance remains a separate
+open physics input. These objects and selections are recomputed for each object shift.
+
+The selection signature changes. Existing medium-tagged ntuples/pilots and trained
+models are not acceptance tests or compatible training for this selection. Use a new
+versioned campaign and retrain before scoring; do not reuse the frozen November 18
+campaign or bypass model-signature guards. This update does not submit production,
+implement a slim training reader or add the offline full-systematics scorer.
+
 Use `analysis.stitching.slim_ab.arm_mask`: A keeps all 4FS/no 3FS; B selects the
 complementary GEN masks. Normalize from full preselection sums, not retained rows.
 
@@ -325,9 +342,76 @@ to that PR; full production was unsubmitted at its last report. Current proxy/qu
 state was not audited here. Evidence and code patch:
 [CERNBox](https://cernbox.cern.ch/files/spaces/eos/user/c/cgupta/HToWW/legacy_slim_ab_20261118/evidence).
 
-The legacy-slim training reader and full-systematics offline scorer are not built in
-this revision. Final tt constraint/correlations, Run 2 cards, external theory/c-tag
-inputs, two-SR closure and negrw closure remain separate work. The candidate
+### Approved tt and negrw prescription (2026-11-28)
+
+Chirayu retained the existing tt treatment: free tt rateParam, no luminosity nuisance
+on tt and `no_theory: [tt]` for tt scale/parton-shower nuisances. Replacing this with
+a cross-section constraint is no longer a required decision. All four legacy-slim
+workflows already have `toppTWeight: true`; the nominal top-pT correction is applied
+to tt in nominal and object-shift trees. The `top_pt` nuisance remains configured;
+`no_theory` excludes only `scalevar*` and `ps_*`, not `top_pt`.
+
+Negrw v2 (`negrw_models_v2_20261112.joblib`) is the approved model for the configured
+DY/W+jets datasets and must be applied when making physics templates. Its adoption
+is not held pending closure. Closure remains a diagnostic/uncertainty-coverage check,
+particularly after the changed no-tag selection and retraining; approval to use the
+model does not establish that the ensemble spread covers modelling bias.
+
+The direct-application update makes legacy-slim independent of the event classifier,
+but it now requires the configured negrw v2 asset. For the configured DY/W+jets
+samples, the writer scores every selected nominal/object-shift row and writes
+`weight_nominal` and every stored weight variation as `abs(signed_weight) * g_v2`.
+Nominal trees also contain `weight_CMS_negrw_vjetsUp/Down` from clipped ensemble-spread
+variations. `signed_weight_nominal` and corresponding `signed_weight_*` preserve the
+uncorrected inputs; `negrw_score`/`negrw_std` and generator columns remain available
+for closure and replacement studies. The scores are diagnostic columns, not an
+instruction to multiply corrected weights a second time.
+
+Schema version 3 and `negrw_policy=applied_to_weights` distinguish these trees from
+the historical deferred-negrw schema. `negrw_applied` marks whether this sample was
+corrected. Both parquet and coffea provenance record the hash of the actual model
+bytes loaded. Consumers must histogram the corrected weights directly and retain
+the existing sample/era selected-yield normalization, using signed and corrected
+nominal sums. Full-generated sumw bookkeeping remains signed and unchanged. Mixing
+schema-2/deferred trees with schema-3/applied trees is not a supported input contract.
+The downstream reader/scorer must explicitly support this contract; it is not yet
+implemented. New production and no-tag retraining remain necessary.
+
+Verification of the direct-application update: 15/15 focused tests passed in the
+coffea 0.7.30 / Python 3.10 CERN container, using isolated copies of the changed
+modules/configs and the established source for unchanged dependencies. This includes
+actual v2 asset scoring on synthetic features (SHA256
+`af53567ccfeddeef94c1fa62b3a6ed3c1285937919ced3f7705c565b819155cb`),
+nominal/object-shift parquet readback, signed-input preservation, nuisance-column
+metadata, direct-versus-stored template count/sumw2 parity, no-tag boundary migrations,
+A/B masks/full-generated sums, one SR and model-signature compatibility. No production,
+training, fit or physics closure is established by these software tests.
+
+The schema-3 reader, frozen-inventory manifest builder, fold splitter, held-out offline
+scorer and guarded b-hive training job generator are now included. See
+`scripts/mva/build_slim_input_manifest.py`, `split_slim.py`,
+`bhive_slim_training_jobs.py` and `scripts/combine/score_slim.py`. Train A and B
+separately. The production path refuses incomplete partitions, missing object shifts,
+wrong input/model bindings and diagnostic models. hDamp uses separate scoring with
+`--score_only --nominal_workflow hww_legacy_slim_ab`.
+
+Use `scripts/combine/prescriptions/legacy_slim_nocjet_v1.yaml` explicitly for this
+route: signal scale variations retain rate and shape; the approved background set
+is shape-only. The older policy below is historical.
+
+Worker-reported validation at `3c2720a`: 62 tests pass, one skipped, in a clean CERN
+container clone; saved log:
+`/eos/user/c/cgupta/HToWW/noctag_slimfw_20261129/dev/tests_3c2720a.log`.
+The synthetic arm-A smoke run completed five-fold CPU training, ONNX export
+(maximum torch/ONNX difference <=1.5e-7), production-mode registration, scoring and
+ROOT/card writing. These are synthetic software checks; no real no-tag model, card
+or limit exists as of the worker handoff. Arm B has split/scoring/card tests but
+no full training smoke. The real pilot is incomplete and correctly fails training
+coverage. Do not use the dirty shared b-hive checkout: pin clean PR1 head
+`4fef173607b88c4b9294a565a07f2c97360e8a0d`.
+
+Run 2 cards, external theory/c-tag inputs and negrw closure remain separate work.
+The retained tt treatment and negrw v2 choice above are settled for this route. The candidate
 `prescriptions/legacy_slim.yaml` predates the clarified background-only scale scope;
 do not adopt it unchanged as a final policy. hDamp alternatives cover dilepton tt,
 not every tt decay. Do not imply that prepared MET/hDamp software validates a full
@@ -344,10 +428,19 @@ SHA256s alongside the run; do not copy generated evidence into git.
 
 ## Source-only publication assets
 
-This branch replays existing text source from `bf0e75f` (earlier `8f04540`) on the published
-`hww-analysis` base. `HWW_SOURCE_MANIFEST.json` records source hashes.
+This branch starts from a text-source replay of `bf0e75f` (earlier `8f04540`) on the
+published `hww-analysis` base, with the documented post-publication no-tag update. `HWW_SOURCE_MANIFEST.json` records current hashes and preserves baseline `source_sha256`
+values for the changed workflow files. The no-tag update has not been installed in the
+original CERN checkout. The older `_hdamp` workflow also restores object dependency
+order (leptons before cleaned jets, jets before candidate, MET before transverse mass).
 `HWW_EXTERNAL_ASSETS.json` lists the exact omitted binary/model and large calibration
 payloads with hashes. Restore required calibration/model/test assets from the original
 CERN checkout or an approved CERNBox copy before running; their public redistribution
 is not implied. The historical static-results plotting script is also excluded.
 The original source histories and working trees are preserved.
+
+
+The staged no-tag production/training/scoring guide, pilot receipts, current launch
+blockers, plot commands and historical EOS publication links are in
+[HWW_LEGACY_SLIM_RUNBOOK.md](HWW_LEGACY_SLIM_RUNBOOK.md). Real no-tag models and
+limits remain pending full production.

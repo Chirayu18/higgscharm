@@ -68,6 +68,16 @@ def split_files(inputs, output, k=5, scales=None):
             tables.append((filename, table))
     if not metadata or len(set(metadata)) != 1 or any(x is None for x in metadata[0]):
         raise ValueError('TRAIN inputs have missing or inconsistent feature/selection metadata')
+    return write_split(tables, metadata, inputs, output, k)
+
+
+def write_split(tables, metadata, inputs, output, k):
+    """Write the shared b-hive fold format after the input reader validates it."""
+    output = Path(output)
+    if output.exists():
+        raise FileExistsError(f'Refusing to overwrite split directory: {output}')
+    if not metadata or len(set(metadata)) != 1 or any(x is None for x in metadata[0]):
+        raise ValueError('Inputs have missing or inconsistent feature/selection metadata')
     output.mkdir(parents=True)
     lists = {i: {s: [] for s in ROLES} for i in range(k)}
     counts = {i: {s: 0 for s in ROLES} for i in range(k)}

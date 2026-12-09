@@ -77,9 +77,15 @@ def parse_args():
     )
     parser.add_argument(
         "--mode",
-        choices=["legacy", "train", "run"],
-        default="legacy",
-        help="processing mode of the prepared jobs (TRAIN/RUN live under <workflow>__<mode>)",
+        choices=["train", "run"],
+        required=True,
+        help="processing mode of the prepared jobs (<workflow>__train or <workflow>__run[_<arm>])",
+    )
+    parser.add_argument(
+        "--arm",
+        choices=["A", "B"],
+        default=None,
+        help="RUN jobs of an inclusive A/B workflow: the signal arm they were prepared for",
     )
     parser.add_argument(
         "--output_root",
@@ -492,10 +498,10 @@ def resubmit_jobs(job_dir, jobnum_missing, datasets_with_missing_jobs, workflow,
 def main():
     args = parse_args()
 
-    if args.reset and args.mode != "legacy":
-        # --reset deletes job artifacts and reruns runner.py without mode/model options.
-        raise SystemExit("--reset is only supported for legacy jobs; prepare TRAIN/RUN jobs explicitly")
-    job_workflow = output_workflow_name(args.workflow, args.mode)
+    if args.reset:
+        # --reset deleted job artifacts and reran runner.py without mode/model options.
+        raise SystemExit("--reset is not supported; prepare train/run jobs explicitly with runner.py")
+    job_workflow = output_workflow_name(args.workflow, args.mode, args.arm)
 
     # Optional full reset
     if args.reset:
@@ -608,14 +614,14 @@ def check_prepared_jobs(job_dir, output_dir, mode):
     """Prepared jobs must match the monitored mode and output directory.
 
     Otherwise completion would be judged in the wrong place (a TRAIN job's
-    .coffea is not in the legacy directory, or vice versa).
+    .coffea is not in the RUN directory, or vice versa).
     """
     if not job_dir.is_dir():
         raise SystemExit(f"No prepared jobs at {job_dir}")
     for args_json in sorted(job_dir.glob("*/arguments.json")):
         prepared = json.loads(args_json.read_text())
-        if prepared.get("mode", "legacy") != mode:
-            raise SystemExit(f"{args_json}: prepared for mode {prepared.get('mode', 'legacy')!r}, not {mode!r}")
+        if prepared.get("mode") != mode:
+            raise SystemExit(f"{args_json}: prepared for mode {prepared.get('mode')!r}, not {mode!r}")
         expected = output_dir / args_json.parent.name
         if Path(prepared["output_path"]) != expected:
             raise SystemExit(f"{args_json}: output_path {prepared['output_path']} != monitored {expected}; "
