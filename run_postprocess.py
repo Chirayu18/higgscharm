@@ -121,6 +121,8 @@ def parse_arguments():
     parser.add_argument("--arm", choices=["A", "B"], default=None,
                         help="--mode run on an inclusive A/B workflow: the signal arm of the jobs")
     parser.add_argument("--jobs_dir", default="condor", help="prepared job directory (default: ./condor)")
+    parser.add_argument("--output_root", default=None,
+                        help="TRAIN/RUN: require all prepared jobs to write below this campaign root")
     parser.add_argument("--folds", type=int, default=5)
     parser.add_argument("--exclusions", default=None,
                         help="YAML {sample: reason} of MC samples knowingly left out of coverage")
@@ -212,10 +214,11 @@ if __name__ == "__main__":
         from analysis.postprocess.modes import merge_train, merge_run
         if args.mode == "train":
             dest, summary = merge_train(args.workflow, args.year, args.jobs_dir, args.folds,
-                                        args.exclusions, args.fileset_json, args.remerge)
+                                        args.exclusions, args.fileset_json, args.remerge, args.output_root)
             print(f"{dest}: {summary['markers']} jobs, {len(summary['rows'])} merged trees")
         else:
-            print(merge_run(args.workflow, args.year, args.arm, args.jobs_dir, args.remerge))
+            print(merge_run(args.workflow, args.year, args.arm, args.jobs_dir, args.remerge,
+                            args.exclusions, args.fileset_json, args.output_root))
         raise SystemExit(0)
 
     try:

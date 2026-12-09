@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build (freeze) the complete legacy-slim input manifest for split_slim.py / score_slim.py.
+"""Build (freeze) the complete legacy-slim input manifest for split_slim.py / run_postprocess.py --mode train.
 
 Reads the condor job directories written by submit_condor.py
 (<condor_dir>/<workflow>__train/<era>/<dataset>/{partitions,arguments}.json),

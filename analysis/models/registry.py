@@ -116,9 +116,9 @@ def _raw_inference_block(workflow):
 def resolve_model(workflow, arm=None, manifest=None, root=None):
     """(meta.yaml path, stale reason or None) for scoring `workflow` with signal `arm`.
 
-    Order: explicit manifest; the workflow YAML `inference.models.<arm>` (a path, or
-    {path, stale}); <root>/registered_<arm>/meta.yaml written by register_folds.py.
-    A stale flag in the YAML also applies when the same file is given explicitly.
+    Order: explicit manifest; <root>/registered_<arm>/meta.yaml; workflow YAML.
+    A campaign root requires its own registration and never falls back to an old
+    YAML model. A stale flag also applies to the same file given explicitly.
     """
     entries = (_raw_inference_block(workflow).get('models') or {})
     def entry(value):
@@ -135,13 +135,17 @@ def resolve_model(workflow, arm=None, manifest=None, root=None):
         path = Path(manifest)
         return path.resolve(), known.get(str(path.resolve()))
     key = arm or 'nominal'
+    if root and arm:
+        path = Path(root) / f'registered_{arm}' / 'meta.yaml'
+        if not path.is_file():
+            raise ValueError(f'No campaign registration at {path}: train and run register.sh first')
+        stale = known.get(str(path.resolve()))
+        if stale:
+            raise ValueError(f'Campaign registration {path} points to a stale model; retrain first')
+        return path.resolve(), None
     if key in entries:
         path, stale = entry(entries[key])
         return path.resolve(), stale
-    if root and arm:
-        path = Path(root) / f'registered_{arm}' / 'meta.yaml'
-        if path.is_file():
-            return path.resolve(), None
     where = f' or {Path(root) / f"registered_{arm}" / "meta.yaml"}' if root and arm else ''
     raise ValueError(f'No registered model for {workflow} arm {arm}: give --model_manifest, set '
                      f'inference.models.{key} in the workflow YAML{where}. Train and run register.sh first.')

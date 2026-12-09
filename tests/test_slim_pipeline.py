@@ -20,7 +20,7 @@ from analysis.sinks.slim_weights import apply_negrw
 from analysis.stitching.hplusc_routeb import RouteBConfig, chunk_sums
 from analysis.stitching.routeb_io import record_payload
 from scripts.mva.split_slim import prepare_split
-from scripts.combine.score_slim import score_slim, write_cards, arm_config, FS_SHAPE
+from scripts.combine.slim_templates import score_slim, write_cards, arm_config, FS_SHAPE
 from scripts.combine.build_cards_from_templates import normalize_record
 
 YEAR = '2022postEE'

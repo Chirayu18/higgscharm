@@ -1,5 +1,101 @@
 # HWW no-tag legacy-slim reproduction runbook
 
+## Current TRAIN recipe (9 December 2026)
+
+The TRAIN/RUN continuation supersedes the standalone `legacy_slim` commands in the
+historical snapshot below. TRAIN writes the slim nominal and object-shift trees;
+hDamp alternatives are included by the main workflow and are nominal-only. RUN
+continues to read NanoAOD with a registered model. Both routes retain the existing
+physics configuration. This section gives the requested arm-A TRAIN route.
+
+**Execution is pending.** Before production, require a valid CERN proxy, a new
+approved `$ROOT` with sufficient byte and file capacity (including merging and
+training), a clean source commit, frozen asset/input hashes, reviewed changed-path
+pilots, and successful queue/history plus output/receipt checks. Do not submit
+these commands into an existing campaign. Current proxy/capacity failures are
+recorded in the private operational PR, not overridden by this recipe.
+
+Run production/merging/inference/cards from this checkout in the established
+coffea image. `$ROOT` is an absolute, newly versioned approved CERN output root.
+The bounded campaign uses 3 input files per job, 2 CPUs and 6000 MB, rather than
+relying on the older runner defaults. Prepare and verify the ads without
+`--submit` before the guarded launch. For all four eras, the production commands
+are:
+
+```bash
+python3 runner.py -w hww_legacy_slim_ab -y 2022preEE --mode train --nfiles 3 --memory 6000 --eos --output_root "$ROOT" --submit
+python3 runner.py -w hww_legacy_slim_ab -y 2022postEE --mode train --nfiles 3 --memory 6000 --eos --output_root "$ROOT" --submit
+python3 runner.py -w hww_legacy_slim_ab -y 2023preBPix --mode train --nfiles 3 --memory 6000 --eos --output_root "$ROOT" --submit
+python3 runner.py -w hww_legacy_slim_ab -y 2023postBPix --mode train --nfiles 3 --memory 6000 --eos --output_root "$ROOT" --submit
+```
+
+After every partition succeeds, merge each era. The merger checks the frozen job
+lists and refuses a job from another output root. It refuses existing merged
+outputs by default. Keep the campaign's prepared `condor/` files with its source;
+use `--jobs_dir` if they were staged elsewhere.
+
+```bash
+python3 run_postprocess.py -w hww_legacy_slim_ab -y 2022preEE --mode train --output_root "$ROOT"
+python3 run_postprocess.py -w hww_legacy_slim_ab -y 2022postEE --mode train --output_root "$ROOT"
+python3 run_postprocess.py -w hww_legacy_slim_ab -y 2023preBPix --mode train --output_root "$ROOT"
+python3 run_postprocess.py -w hww_legacy_slim_ab -y 2023postBPix --mode train --output_root "$ROOT"
+python3 scripts/mva/split_slim.py -w hww_legacy_slim_ab --arm A --input_root "$ROOT" --output "$ROOT/train_A"
+python3 scripts/mva/bhive_slim_training_jobs.py -w hww_legacy_slim_ab --split "$ROOT/train_A"
+condor_submit "$ROOT/train_A/folds.sub"
+```
+
+The split consumes all completed eras together; data and configured hDamp
+alternatives never enter training. b-hive settings come from `inference` in the
+workflow YAML. Its path points at the clean published checkout. The generator
+captures that checkout's actual commit automatically and fold/export jobs refuse
+a changed commit or dirty tree. Five folds use the established class-only loss,
+seed and training recipe. The public entry points in `train_A/` are links to the
+non-overwriting generated job package in `train_A/jobs/`.
+
+After all five fold jobs succeed, run export in the b-hive environment, then
+registration (its generated script uses the analysis container):
+
+```bash
+bash "$ROOT/train_A/export.sh"
+bash "$ROOT/train_A/register.sh"
+```
+
+Registration creates `$ROOT/registered_A/meta.yaml` and the five ONNX files only
+after checkpoint/split provenance and ONNX parity pass. Inference given this root
+requires its registration; it never silently falls back to an old YAML model.
+For each of the four eras, use the following inference and card commands (shown
+for postEE):
+
+```bash
+python3 scripts/mva/run_inference.py -w hww_legacy_slim_ab -y 2022postEE --arm A --output_root "$ROOT"
+python3 scripts/combine/make_combine_inputs.py -w hww_legacy_slim_ab -y 2022postEE --arm A --output_root "$ROOT"
+```
+
+`--input_root` remains an alias for these two commands. Every stored tree is scored
+with its event's held-out fold. Full generated signed sums, configured nuisance
+applicability, negrw selected-yield normalization and the arm-A scheme shape remain
+mandatory. No missing calibration or final-card theory input may be invented.
+Audit all referenced ROOT objects with server-side PyROOT and check the complete
+four-era card/policy/nuisance inventory before fitting. Stale-model analysis cards
+are refused before any Combine command.
+
+In the established Combine CMSSW environment, run:
+
+```bash
+python3 scripts/combine/run_expected_limits.py --arm A --input_root "$ROOT"
+```
+
+This discovers the arm-A cards and runs blinded expected limits in full,
+rate-only and stat-only modes, per era, per year and for all available eras.
+Verify that all four requested eras are present before calling a combined result
+complete. Successful fits must pass convergence, quantile and independent-rMax
+stability checks. The command computes no observed limit; its internal Combine
+mass label does not change the configured Higgs normalization convention.
+
+The historical software tests and models below are retained as provenance. They
+are not the new no-tag model, card or limit result.
+
+
 Operational snapshot: 29 November 2026. Analysis source: PR [#2](https://github.com/Chirayu18/higgscharm/pull/2), initial framework baseline `ac15008`, with subsequent writer/inference fixes recorded below; b-hive source: PR [#1](https://github.com/Chirayu18/b-hive/pull/1), `4fef173607b88c4b9294a565a07f2c97360e8a0d`. Record the exact analysis commit used in every new campaign. The slim writer staged for the pilots is `4442ff5daf8d1b183c48b8261fc37e6310ca1d4a`; later framework commits add consumers, not a replacement pilot production.
 
 ## What exists

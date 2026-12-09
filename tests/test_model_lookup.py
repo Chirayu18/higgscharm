@@ -18,7 +18,7 @@ CLASSES = ['hplusc', 'higgsbkg', 'tt', 'st', 'diboson', 'vjets']
 
 
 class Lookup(unittest.TestCase):
-    def test_order_explicit_yaml_then_root(self):
+    def test_campaign_root_wins_over_yaml_and_never_falls_back(self):
         with tempfile.TemporaryDirectory() as t:
             t = Path(t)
             (t / 'registered_A').mkdir()
@@ -28,15 +28,25 @@ class Lookup(unittest.TestCase):
             with patch.object(registry, '_raw_inference_block', return_value=block):
                 # A: not in the YAML -> the registered_A of the output root
                 self.assertEqual(resolve_model(WORKFLOW, 'A', root=t), ((t / 'registered_A' / 'meta.yaml').resolve(), None))
-                # B: the YAML entry, with its stale reason
-                self.assertEqual(resolve_model(WORKFLOW, 'B', root=t), (yaml_model.resolve(), 'old'))
+                # A new campaign cannot silently score with the stale YAML model.
+                with self.assertRaisesRegex(ValueError, 'register.sh'):
+                    resolve_model(WORKFLOW, 'B', root=t)
+                self.assertEqual(resolve_model(WORKFLOW, 'B'), (yaml_model.resolve(), 'old'))
+                (t / 'registered_B').mkdir()
+                fresh = t / 'registered_B' / 'meta.yaml'
+                fresh.write_text('fresh: true\n')
+                self.assertEqual(resolve_model(WORKFLOW, 'B', root=t), (fresh.resolve(), None))
+                yaml_model.write_text('old: true\n')
+                fresh.unlink(); fresh.symlink_to(yaml_model)
+                with self.assertRaisesRegex(ValueError, 'stale model'):
+                    resolve_model(WORKFLOW, 'B', root=t)
                 # explicit manifest wins, and keeps the stale flag of the same file in the YAML
                 self.assertEqual(resolve_model(WORKFLOW, 'A', manifest=str(yaml_model), root=t), (yaml_model.resolve(), 'old'))
                 other = t / 'other.yaml'
                 self.assertEqual(resolve_model(WORKFLOW, 'B', manifest=str(other)), (other.resolve(), None))
             with patch.object(registry, '_raw_inference_block', return_value={}):
                 with self.assertRaisesRegex(ValueError, 'register.sh'):
-                    resolve_model(WORKFLOW, 'B', root=t)
+                    resolve_model(WORKFLOW, 'B', root=t / 'new_campaign')
 
     def test_workflow_yaml_marks_the_old_models_stale(self):
         for arm in 'AB':

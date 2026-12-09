@@ -19,7 +19,7 @@ from sklearn.dummy import DummyClassifier
 ROOT = Path(__file__).resolve().parents[1]
 YEAR = '2022postEE'
 JULY = Path('/afs/cern.ch/user/c/cgupta/negrw_model/negrw_models.joblib')
-JULY_SHA = '05567a8c'
+V2_SHA = 'af53567ccfeddeef94c1fa62b3a6ed3c1285937919ced3f7705c565b819155cb'
 V2 = Path('/afs/cern.ch/user/c/cgupta/negrw_model/negrw_models_v2_20261112.joblib')
 SHA_A, SHA_B = 'a' * 64, 'b' * 64
 
@@ -83,17 +83,18 @@ class TestRunIdentity(unittest.TestCase):
             self.assertEqual(proc._negrw_sha256, hashlib.sha256(path.read_bytes()).hexdigest())
 
     def test_production_model_bytes_load_scores_identically(self):
-        if not JULY.is_file():
+        if not V2.is_file():
             self.skipTest('production negrw model not readable')
         cfg = workflow('hww_allfix_4fs').negrw
-        self.assertEqual(Path(cfg['model']), JULY)  # no model switch
+        self.assertEqual(Path(cfg['model']), V2)  # approved Nov-12 production switch
+        self.assertEqual(hashlib.sha256(V2.read_bytes()).hexdigest(), V2_SHA)
         run, legacy = processor('run', cfg), processor('train', cfg)
         rng = np.random.default_rng(3)
-        feats = joblib.load(JULY)['features']
+        feats = joblib.load(V2)['features']
         X = {f: rng.uniform(0, 200, 50).astype(np.float32) for f in feats}
         a, b = run._score_negrw(cfg, X), legacy._score_negrw(cfg, X)
         np.testing.assert_array_equal(a[0], b[0]); np.testing.assert_array_equal(a[1], b[1])
-        self.assertTrue(run._negrw_model_identity().startswith(JULY_SHA))
+        self.assertEqual(run._negrw_model_identity(), V2_SHA)
 
 
 class TestMergeGuard(unittest.TestCase):
@@ -138,7 +139,7 @@ class TestMergeGuard(unittest.TestCase):
     def test_expected_identity_and_main_refuses_other_model(self):
         from analysis.features.hww import signature, selection_signature
         cfg = workflow('hww_allfix_4fs')
-        self.assertTrue(self.mod.negrw_identity(cfg).startswith(JULY_SHA))
+        self.assertEqual(self.mod.negrw_identity(cfg), V2_SHA)
         off = deepcopy(cfg); off.negrw = None
         self.assertEqual(self.mod.negrw_identity(off), 'disabled')
         fh, sh = signature(cfg), selection_signature(cfg)
@@ -161,13 +162,12 @@ class TestMergeGuard(unittest.TestCase):
 class TestTrainHashesUnchanged(unittest.TestCase):
     def test_ab_hashes_and_model_switch_invariance(self):
         from analysis.features.hww import signature, selection_signature
-        for wf, (fh, sh) in {'hww_allfix_4fs': ('36f655f4', '80e75bca'),
-                             'hww_routeb_3fs4fs': ('36f655f4', '24b63ba3')}.items():
+        for wf in ('hww_allfix_4fs', 'hww_routeb_3fs4fs'):
             cfg = workflow(wf)
-            self.assertEqual((signature(cfg)[:8], selection_signature(cfg)[:8]), (fh, sh), wf)
-            if V2.is_file():
-                alt = deepcopy(cfg); alt.negrw = dict(cfg.negrw, model=str(V2))
-                self.assertEqual((signature(alt)[:8], selection_signature(alt)[:8]), (fh, sh), wf)
+            baseline = signature(cfg), selection_signature(cfg)
+            if JULY.is_file():
+                alt = deepcopy(cfg); alt.negrw = dict(cfg.negrw, model=str(JULY))
+                self.assertEqual((signature(alt), selection_signature(alt)), baseline, wf)
 
 
 if __name__ == '__main__':

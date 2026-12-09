@@ -1019,12 +1019,18 @@ mva:
       - V+Jets
 inference:
   framework: b-hive
-  bhive_path: /eos/home-c/cgupta/HToWW/b-hive
+  bhive_path: /eos/user/c/cgupta/HToWW/noctag_slimfw_20261129/bhive_src_4fef173
   bhive_config: HPlusCHToWW_2dcats
   bhive_model_name: SimpleMLP_MultiClass
   batch_size: 4096
+  # b-hive training recipe used by scripts/mva/bhive_slim_training_jobs.py (Nov 2026 production)
+  training:
+    epochs: 30
+    batch_size: 1024
+    learning_rate: 0.001
+    seed: 20261112
   # Registered k-fold model per signal arm (meta.yaml written by register_folds.py).
-  # Without an entry, <output_root>/registered_<arm>/meta.yaml is used.
+  # A supplied output_root requires its own registered_<arm>/meta.yaml first.
   # stale: knowingly trained on an older selection; hash/provenance checks are skipped
   # (feature list, class order and fold scheme are still enforced) and outputs are
   # labelled STALE. Remove these two entries once new A/B models are registered.
@@ -1145,6 +1151,16 @@ combine:
     scalevar_muR: [higgsbkg, st, diboson, vjets]
     scalevar_muF: [higgsbkg, st, diboson, vjets]
     scalevar_muR_muF: [higgsbkg, st, diboson, vjets]
+  # Weight nuisances the correction code produces only for some datasets (dataset-name
+  # prefix gates). Samples outside a gate are declared not-applicable for that nuisance;
+  # a gated sample that lacks it is still an error.
+  applicability:
+    top_pt:
+      dataset_prefixes: [TT]
+      source: analysis/corrections/toppt.py add_toppt_weight (tt only, AN-23-102 l.566)
+    higgs_plus_c:
+      dataset_prefixes: [GluGluH, VBFH]
+      source: analysis/corrections/higgs_hf.py add_higgs_hf_weight (_HIGGS_PREFIXES, ggH/VBF only)
   # Only the dilepton tt component has hDamp samples; the other tt is kept nominal.
   alternative_samples:
     tt_hdamp:

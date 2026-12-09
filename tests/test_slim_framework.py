@@ -23,7 +23,7 @@ from coffea.util import load, save
 from analysis.features.hww import FEATURES, event_folds, matrix
 from analysis.models.registry import FoldModels
 from analysis.sinks.slim_inputs import SlimInputs, required_object_shifts
-from scripts.combine.score_slim import (score_slim, write_cards, arm_config, FS_SHAPE,
+from scripts.combine.slim_templates import (score_slim, write_cards, arm_config, FS_SHAPE,
                                         check_model_binding, validate_slim_alternative)
 from scripts.mva.register_folds import slim_training_data
 from tests.test_slim_pipeline import SlimFixture, YEAR, CLASSES, production_meta, Scorer

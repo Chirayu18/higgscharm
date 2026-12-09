@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compare the two OFFLINE signal arms (A all-4FS, B 4FS GEN0 + 3FS GEN>=1) of one era.
 
-Inputs are two score_slim.py output directories (scored.coffea, scoring_policy.json,
+Inputs are two make_combine_inputs.py card directories (scored.coffea, scoring_policy.json,
 cards/templates.root, cards/template_policy.json). Read-only. Produces:
   * per-process, per-channel nominal yields and MC-stat errors read from each
     arm's written templates.root (the card inputs, after the approved floor and
