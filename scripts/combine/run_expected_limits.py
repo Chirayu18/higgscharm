@@ -67,7 +67,7 @@ def era_label(era):
     return era if era[0].isalpha() else 'y' + era
 
 
-def check_input_card(era, path, arm, input_kind, free_rate):
+def check_input_card(era, path, arm, input_kind, free_rate, allow_stale=False):
     path = Path(path).absolute()
     if not path.is_file():
         raise InferenceError(f'{era}: card missing {path}')
@@ -92,7 +92,7 @@ def check_input_card(era, path, arm, input_kind, free_rate):
             pol = json.loads(p.read_text())
             rec[name] = dict(path=str(p), sha256=sha256(p), signal_arm=pol.get('signal_arm'),
                              diagnostic_model=pol.get('diagnostic_model'), stale_model=pol.get('stale_model'))
-            if input_kind == 'analysis' and pol.get('stale_model'):
+            if input_kind == 'analysis' and pol.get('stale_model') and not allow_stale:
                 raise InferenceError(f'{era}: {name} uses a stale model; retrain and rebuild before analysis fits')
             if pol.get('signal_arm') not in (None, arm):
                 raise InferenceError(f'{era}: {name} signal_arm={pol.get("signal_arm")} != --arm {arm}')
@@ -161,6 +161,9 @@ def main(argv=None):
     p.add_argument('--arm', choices=['A', 'B'], required=True)
     p.add_argument('--input_kind', choices=['synthetic_toy', 'analysis'], default='analysis',
                    help='label carried into every output; analysis requires template_policy.json')
+    p.add_argument('--allow_stale_model', action='store_true',
+                   help='fit cards built with a STALE model (diagnostic only; outputs go to results_<arm>_STALE '
+                        'and inputs.json records allow_stale_model)')
     p.add_argument('--modes', default='full,rate_only,stat_only', help=f'comma list from {MODES}')
     p.add_argument('--group', action='append', metavar='NAME=ERA,ERA',
                    help='extra era groups (e.g. y2022=2022preEE,2022postEE)')
@@ -223,13 +226,15 @@ def main(argv=None):
     try:
         parsed, inputs = {}, {}
         for era, path in cards.items():
-            parsed[era], inputs[era] = check_input_card(era, path, a.arm, a.input_kind, a.free_rate_process)
+            parsed[era], inputs[era] = check_input_card(era, path, a.arm, a.input_kind, a.free_rate_process,
+                                                        allow_stale=a.allow_stale_model)
         dups = {}
         for era, r in inputs.items():
             dups.setdefault(r['card_sha256'], []).append(era)
         if any(len(v) > 1 for v in dups.values()):
             raise InferenceError(f'identical cards given for several eras: {[v for v in dups.values() if len(v) > 1]}')
-        write_json(out / 'inputs.json', dict(cards=inputs, groups=groups, arm=a.arm, input_kind=a.input_kind))
+        write_json(out / 'inputs.json', dict(cards=inputs, groups=groups, arm=a.arm, input_kind=a.input_kind,
+                                             allow_stale_model=a.allow_stale_model))
         for mode in modes:
             derived[mode] = {}
             for era in cards:

@@ -82,6 +82,9 @@ rate_tt rateParam * tt 1 [0,5]
             policy.write_text(json.dumps(dict(fresh, stale_model='old tagged selection')))
             with self.assertRaisesRegex(InferenceError, 'stale model'):
                 check_input_card('2022postEE', card, 'A', 'analysis', 'tt')
+            # explicit opt-in (diagnostic STALE limits): accepted, and the stale label is kept in the record
+            _, rec = check_input_card('2022postEE', card, 'A', 'analysis', 'tt', allow_stale=True)
+            self.assertEqual(rec['template_policy']['stale_model'], 'old tagged selection')
 
 
 if __name__ == '__main__':
