@@ -3,7 +3,7 @@
 
 Uses the repository's own writer (scripts/combine/make_combine_inputs.py:
 write_root, write_data_obs, write_datacard) so the toy cards exercise the same
-datacard/ROOT layout that score_slim.write_cards produces: SR_hplusc plus five
+datacard/ROOT layout that slim_templates.write_cards produces: SR_hplusc plus five
 CRs, six processes, free tt rateParam, no theory/lumi on tt, top_pt, autoMCStats,
 CMS_*_<year> names, a vjets negrw row, a tt_hdamp alternative row and, for arm A,
 xsec_hplusc_3FS_4FS varying the signal only. Numbers are invented and

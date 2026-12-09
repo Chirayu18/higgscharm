@@ -37,7 +37,7 @@ class InclusiveAB(unittest.TestCase):
    def __setitem__(self,k,v):self.a[k]=v
    def __getitem__(self,k):return Events(self.a[k])
   events=Events(ev);seen=[]
-  p=BaseProcessor('hww_legacy_slim_ab','2022postEE','parquet','/tmp/unused-ab',mode='legacy_slim')
+  p=BaseProcessor('hww_legacy_slim_ab','2022postEE','parquet','/tmp/unused-ab',mode='train')
   p.process_shift=lambda e,sh:seen.append((len(e),np.asarray(e.routeb_keep),np.asarray(e.gen_routeb_cjet_multiplicity))) or {}
   sums,keep=chunk_sums(w,n,'4FS')
   with patch('analysis.stitching.hplusc_routeb.event_sums',return_value=(sums,keep,n)),patch('analysis.processors.base.object_corrector_manager',side_effect=lambda **kw:(kw['events'],[({},None),({},'jUp')])),patch('analysis.processors.base.update',side_effect=lambda e,c:e):out=p.process(events)
@@ -53,8 +53,41 @@ class InclusiveAB(unittest.TestCase):
   a=WorkflowConfigBuilder('hww_legacy_slim_ab').build_workflow_config()
   b=WorkflowConfigBuilder('hww_legacy_slim_ab_hdamp').build_workflow_config()
   self.assertEqual(signature(a),signature(b));self.assertEqual(selection_signature(a),selection_signature(b))
- def test_deferred_workflow_cannot_be_accidentally_used_as_train_or_run(self):
-  with self.assertRaisesRegex(ValueError,'Deferred signal selection'):
-   BaseProcessor('hww_legacy_slim_ab','2022postEE','parquet','/tmp/unused-ab',mode='train')
+ def test_run_on_inclusive_workflow_needs_an_explicit_arm(self):
+  from analysis.processing_modes import validate
+  from analysis.workflows.config import WorkflowConfigBuilder
+  cfg=WorkflowConfigBuilder('hww_legacy_slim_ab').build_workflow_config()
+  with self.assertRaisesRegex(ValueError,'needs --arm'):validate(cfg,'run',5,year='2022postEE',workflow='hww_legacy_slim_ab')
+  # no --model_manifest: the workflow YAML entry for the arm (the stale 13 Nov model) is used
+  models=validate(cfg,'run',5,year='2022postEE',arm='A',workflow='hww_legacy_slim_ab')
+  self.assertIn('retrain',models.stale)
+  with self.assertRaisesRegex(ValueError,'does not score a model'):validate(cfg,'train',5,arm='A',workflow='hww_legacy_slim_ab')
+  other=WorkflowConfigBuilder('hww_routeb_3fs4fs').build_workflow_config()
+  with self.assertRaisesRegex(ValueError,'only to inclusive'):validate(other,'run',5,year='2022postEE',arm='A',workflow='hww_routeb_3fs4fs')
+ def test_run_applies_the_arm_in_the_job(self):
+  sample='HplusCharm_4FS_HToWWTo2L2Nu'
+  for arm,scheme,want in (('A','4FS',[True]*4),('A','3FS',[False]*4),('B','4FS',None),('B','3FS',None)):
+   n=np.array([0,1,0,2]);w=np.array([1.,2.,3.,4.]);ev={'genWeight':w,'event':np.arange(4)}
+   class Events:
+    def __init__(s,a):s.a=dict(a);s.metadata={'dataset':sample,'filename':'f'};s.behavior={'__events_factory__':type('F',(),{'_partition_key':'chunk'})()}
+    def __len__(s):return len(s.a['event'])
+    def __getattr__(s,k):return s.a[k]
+    def __setitem__(s,k,v):s.a[k]=v
+    def __getitem__(s,m):return Events({k:np.asarray(v)[m] for k,v in s.a.items()})
+   p=BaseProcessor.__new__(BaseProcessor)
+   p.mode,p.arm,p.year,p.folds='run',arm,'2022postEE',5
+   from analysis.stitching.hplusc_routeb import RouteBConfig
+   p._routeb=RouteBConfig.from_workflow('hww_legacy_slim_ab');p._routeb_provenance=None;p._models=None
+   p._feature_hash=p._selection_hash='h';p.workflow_config=type('C',(),{'negrw':None,'corrections_config':{}})()
+   p._routeb_scheme=lambda d:(scheme,sample);p._alternatives=set()
+   seen=[]
+   sums,keep=chunk_sums(w,n,scheme)
+   with patch('analysis.stitching.hplusc_routeb.event_sums',return_value=(sums,keep,n)),patch('analysis.processors.base.object_corrector_manager',side_effect=lambda **kw:(kw['events'],[({},None)])),patch('analysis.processors.base.update',side_effect=lambda e,c:e),patch('analysis.sinks.hww.dataset_info',return_value=(sample,{})),patch('analysis.filesets.utils.get_dataset_config',return_value={}):
+    p.process_shift=lambda e,sh:seen.append(np.asarray(e.event)) or {}
+    out=p.process(Events(ev))
+   expected=np.arange(4)[np.asarray(want if want is not None else keep)]
+   np.testing.assert_array_equal(seen[0],expected)
+   self.assertEqual(out['samples'][sample]['sumw'],w.sum())
+   self.assertEqual(out['provenance']['signal_arm'],{arm})
 
 if __name__=='__main__':unittest.main()

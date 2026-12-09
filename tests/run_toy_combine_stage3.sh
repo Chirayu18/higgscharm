@@ -17,7 +17,7 @@ for ARM in A B; do
   [ $rc -eq 0 ] || { echo "STOP: audit failed for $ARM"; continue; }
   python3 "$SRC/scripts/combine/run_expected_limits.py" --arm "$ARM" --input_kind synthetic_toy "${CARDS[@]}" \
     --group y2022=2022preEE,2022postEE --group y2023=2023preBPix,2023postBPix \
-    --modes full,rate_only,stat_only --mass 125 --output "$WORK/limits_v2_$ARM" > "$L/limits_v2_$ARM.log" 2>&1
+    --modes full,rate_only,stat_only --output "$WORK/limits_v2_$ARM" > "$L/limits_v2_$ARM.log" 2>&1
   echo "limits_v2_$ARM rc=$?"; tail -n 23 "$L/limits_v2_$ARM.log"
 done
 python3 "$SRC/scripts/combine/render_limits.py" --summary "$WORK/limits_v2_A/summary.json" \

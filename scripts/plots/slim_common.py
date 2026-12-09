@@ -4,7 +4,7 @@ Nothing here re-derives normalization: it calls the existing reader
 (analysis.sinks.slim_inputs.SlimInputs), the full-generated physics scale
 (scripts.mva.split_slim.physics_scales, which already uses Route-B
 sink_scale_factors for arm B) and reproduces the selected-yield negrw
-renormalization convention of scripts/combine/score_slim.py +
+renormalization convention of scripts/combine/slim_templates.py +
 build_cards_from_templates.normalize_record:
   * nominal and physical weight variations: sum(signed_weight_nominal)/sum(weight_nominal)
   * the negrw ensemble nuisance Up/Down: sum(signed_weight_nominal)/sum(weight_<nuis><dir>)

@@ -1,5 +1,7 @@
-# Inclusive 4FS + 3FS retention. Apply A or B selection explicitly offline.
-# A-specific scheme shape weights are retained; B ignores that nuisance.
+# Inclusive 4FS + 3FS retention; the signal arm (A or B) is chosen at inference/cards
+# (--arm), or in the RUN job. A-specific scheme shape weights are retained; B ignores them.
+# tt_hdamp: alternative samples for the tt hDamp nuisance (combine.alternative_samples);
+# processed nominal-only, never trained on, never added to the tt yield.
 datasets:
   data:
   - muon
@@ -8,6 +10,7 @@ datasets:
   mc:
   - dy_nlo
   - tt
+  - tt_hdamp
   - singletop
   - ww
   - wz
@@ -28,7 +31,7 @@ datasets:
   - hc_3fs
   - hb_central
 negrw:
-  model: /afs/cern.ch/user/c/cgupta/negrw_model/negrw_models_v2_20261112.joblib
+  model: analysis/data/negrw/negrw_models_v2_20261112.joblib
   datasets:
   - DYto2L_2Jets_10to50
   - DYto2L_2Jets_50
@@ -1016,12 +1019,28 @@ mva:
       - V+Jets
 inference:
   framework: b-hive
-  model_version: hwwcom_multiclass_v11_2dcats
-  model_path: /eos/user/c/cgupta/EPR_task/b-hive/output/TrainingTask/HPlusCHToWW_2dcats/hwwcom_v11_2dcats_train/hwwcom_multiclass_v11_2dcats/SimpleMLP_MultiClass/epochs_30/nominal/best_model.pt
-  bhive_path: /eos/home-c/cgupta/HToWW/b-hive
+  bhive_path: /eos/user/c/cgupta/HToWW/noctag_slimfw_20261129/bhive_src_4fef173
   bhive_config: HPlusCHToWW_2dcats
   bhive_model_name: SimpleMLP_MultiClass
   batch_size: 4096
+  # b-hive training recipe used by scripts/mva/bhive_slim_training_jobs.py (Nov 2026 production)
+  training:
+    epochs: 30
+    batch_size: 1024
+    learning_rate: 0.001
+    seed: 20261112
+  # Registered k-fold model per signal arm (meta.yaml written by register_folds.py).
+  # A supplied output_root requires its own registered_<arm>/meta.yaml first.
+  # stale: knowingly trained on an older selection; hash/provenance checks are skipped
+  # (feature list, class order and fold scheme are still enforced) and outputs are
+  # labelled STALE. Remove these two entries once new A/B models are registered.
+  models:
+    A:
+      path: /afs/cern.ch/user/c/cgupta/bhive_prod_20261112_sol/A/registered_20261113/meta.yaml
+      stale: trained on the pre-MET-correction tagged selection (13 Nov); retrain on train-mode trees
+    B:
+      path: /afs/cern.ch/user/c/cgupta/bhive_prod_20261112_sol/B/registered_20261116/meta.yaml
+      stale: trained on the pre-MET-correction tagged selection (16 Nov); retrain on train-mode trees
 combine:
   discriminant: argmax_winner_score
   binning:
@@ -1123,6 +1142,33 @@ combine:
       higgsbkg: 1.01
     xsec_hplusc_PDF:
       hplusc: 1.074
+  # Card policy (formerly scripts/combine/prescriptions/legacy_slim_nocjet_v1.yaml).
+  # Scale scope: QCD-scale variations shape-only for the earlier V2 background set only
+  # (higgsbkg, st, diboson, vjets); Chirayu, 17 Nov 2026, legacy-slim preparation note:
+  # "Earlier v2 background set. Note this that we use shape only scales for background".
+  # H+c signal keeps rate and shape. tt: free rateParam, no_theory [tt], no lumi; top_pt kept.
+  shape_only_systematics:
+    scalevar_muR: [higgsbkg, st, diboson, vjets]
+    scalevar_muF: [higgsbkg, st, diboson, vjets]
+    scalevar_muR_muF: [higgsbkg, st, diboson, vjets]
+  # Weight nuisances the correction code produces only for some datasets (dataset-name
+  # prefix gates). Samples outside a gate are declared not-applicable for that nuisance;
+  # a gated sample that lacks it is still an error.
+  applicability:
+    top_pt:
+      dataset_prefixes: [TT]
+      source: analysis/corrections/toppt.py add_toppt_weight (tt only, AN-23-102 l.566)
+    higgs_plus_c:
+      dataset_prefixes: [GluGluH, VBFH]
+      source: analysis/corrections/higgs_hf.py add_higgs_hf_weight (_HIGGS_PREFIXES, ggH/VBF only)
+  # Only the dilepton tt component has hDamp samples; the other tt is kept nominal.
+  alternative_samples:
+    tt_hdamp:
+      process: tt
+      nominal_samples: [TTto2L2Nu]
+      samples:
+        Up: [TTto2L2Nu_Hdamp418]
+        Down: [TTto2L2Nu_Hdamp158]
   smooth_shapes: false
   autoMCStats: 10
   output:

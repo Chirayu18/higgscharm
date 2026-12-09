@@ -88,9 +88,9 @@ if __name__ == "__main__":
     from analysis.processing_modes import validate
     from analysis.workflows.config import WorkflowConfigBuilder
     validate(WorkflowConfigBuilder(args.workflow).build_workflow_config(), args.mode, args.folds,
-             args.model_manifest, args.allow_diagnostic_model, year=args.year)
-    if args.mode != "legacy":
-        args.output_format = "parquet" if args.mode in ("train", "legacy_slim") else "coffea"
+             args.model_manifest, args.allow_diagnostic_model, year=args.year, arm=args.arm,
+             workflow=args.workflow, root=getattr(args, "output_root", None))
+    args.output_format = "parquet" if args.mode == "train" else "coffea"
     if args.mode == "run" and args.allow_diagnostic_model and getattr(args, "submit", False):
         parser.error("Diagnostic models are local-test only; cannot submit them")
 
@@ -104,6 +104,14 @@ if __name__ == "__main__":
             f"/afs/cern.ch/user/{args.user[0]}/{args.user}/public/higgscharm/outputs/"
         )
 
+    # train: chunk shards go to job-local scratch and are merged into one parquet per
+    # tree before publishing (analysis/utils/slim_job_merge.py); run writes no parquet.
+    publish_location = output_location
+    if args.mode == "train":
+        import tempfile
+        scratch = Path(tempfile.mkdtemp(prefix="slim_", dir=os.environ.get("_CONDOR_SCRATCH_DIR")))
+        output_location = str(scratch / "shards") + "/"
+
     # load partition_fileset, run processor and save output
     with open(args.partition_json) as f:
         partition_fileset = json.load(f)
@@ -116,7 +124,7 @@ if __name__ == "__main__":
             output_format=args.output_format,
             output_location=output_location,
             mode=args.mode, folds=args.folds, model_manifest=args.model_manifest,
-            allow_diagnostic_model=args.allow_diagnostic_model, slim_ntuple=args.slim_ntuple,
+            allow_diagnostic_model=args.allow_diagnostic_model, arm=args.arm,
         ),
         executor=processor.futures_executor,
         # workers=2 (was 4): each worker holds a NanoAOD chunk in RAM; 4 pushed peak
@@ -127,9 +135,14 @@ if __name__ == "__main__":
                        # exceeded it ("Operation expired") -> ~35% of jobs failed on the first pass.
                        "xrootdtimeout": 600},
     )
-    if args.mode != "legacy":
-        from analysis.processing_checks import check_input_entries
-        out["execution_checks"] = check_input_entries(partition_fileset, out, args.year)
+    from analysis.processing_checks import check_input_entries
+    out["execution_checks"] = check_input_entries(partition_fileset, out, args.year)
+    if args.mode == "train":
+        # publish the merged trees BEFORE the marker: a marker implies complete trees
+        from analysis.utils.slim_job_merge import merge_job_shards
+        shards = scratch / "shards"
+        published = merge_job_shards(shards, args.dataset, publish_location) if shards.is_dir() else {}
+        out["execution_checks"]["published_trees"] = published
     # coffea.util.save does not create directories; make sure the target exists.
     if not args.output_path:
         parser.error("--output_path is required to save the job output")

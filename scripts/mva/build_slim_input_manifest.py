@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Build (freeze) the complete legacy-slim input manifest for split_slim.py / score_slim.py.
+"""Build (freeze) the complete legacy-slim input manifest for split_slim.py / run_postprocess.py --mode train.
 
 Reads the condor job directories written by submit_condor.py
-(<condor_dir>/<workflow>__legacy_slim/<era>/<dataset>/{partitions,arguments}.json),
+(<condor_dir>/<workflow>__train/<era>/<dataset>/{partitions,arguments}.json),
 and lists for every partition its expected coffea marker and input files. Every
 expected marker must exist; nothing is inferred from which outputs happen to be
 present. Parquet shards are enumerated under each partition's own directory; the
@@ -32,7 +32,7 @@ def real(path):
 
 def freeze(workflow, eras, condor_dir, cfg, output_root=None):
     from analysis.sinks.slim_inputs import required_object_shifts, canonical
-    job_workflow = f'{workflow}__legacy_slim'
+    job_workflow = f'{workflow}__train'
     inventory = dict(workflow=workflow, coffea=[], parquets=[], expected_partitions=[],
                      required_object_shifts={}, job_records=[])
     missing = []
@@ -48,8 +48,8 @@ def freeze(workflow, eras, condor_dir, cfg, output_root=None):
             partitions = json.loads(partitions_file.read_text())
             arguments = json.loads(arguments_file.read_text())
             if (arguments.get('workflow') != workflow or arguments.get('year') != era
-                    or arguments.get('mode') != 'legacy_slim' or arguments.get('dataset') != job.name):
-                raise ValueError(f'{arguments_file}: job arguments differ from {workflow}/{era}/{job.name}/legacy_slim')
+                    or arguments.get('mode') != 'train' or arguments.get('dataset') != job.name):
+                raise ValueError(f'{arguments_file}: job arguments differ from {workflow}/{era}/{job.name}/train')
             inventory['job_records'].append(dict(partitions=str(partitions_file), partitions_sha256=sha256(partitions_file),
                                                  arguments=str(arguments_file), arguments_sha256=sha256(arguments_file)))
             output_path = Path(canonical(arguments['output_path']))
