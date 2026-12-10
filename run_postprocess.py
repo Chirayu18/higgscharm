@@ -111,6 +111,24 @@ def parse_arguments():
         help="Threads for parallel parquet merging (0 = min(16, ncpu))",
     )
     parser.add_argument("--blind", action="store_true", help="Blind data")
+    parser.add_argument(
+        "--mode",
+        choices=["train", "run"],
+        default=None,
+        help="train: check every job and merge the slim trees per sample/shift; "
+             "run: check every job and merge the RUN template outputs",
+    )
+    parser.add_argument("--arm", choices=["A", "B"], default=None,
+                        help="--mode run on an inclusive A/B workflow: the signal arm of the jobs")
+    parser.add_argument("--jobs_dir", default="condor", help="prepared job directory (default: ./condor)")
+    parser.add_argument("--output_root", default=None,
+                        help="TRAIN/RUN: require all prepared jobs to write below this campaign root")
+    parser.add_argument("--folds", type=int, default=5)
+    parser.add_argument("--exclusions", default=None,
+                        help="YAML {sample: reason} of MC samples knowingly left out of coverage")
+    parser.add_argument("--fileset_json", default=None, help="frozen fileset JSON for the coverage check")
+    parser.add_argument("--remerge", action="store_true",
+                        help="replace an existing merged output (rebuilt from the job outputs)")
 
     return parser.parse_args()
 
@@ -190,6 +208,18 @@ def plot_variable(variable: str, group_by, histogram_config) -> bool:
 
 if __name__ == "__main__":
     args = parse_arguments()
+
+    if args.mode is not None:
+        logging.basicConfig(level=logging.INFO, format="%(message)s")
+        from analysis.postprocess.modes import merge_train, merge_run
+        if args.mode == "train":
+            dest, summary = merge_train(args.workflow, args.year, args.jobs_dir, args.folds,
+                                        args.exclusions, args.fileset_json, args.remerge, args.output_root)
+            print(f"{dest}: {summary['markers']} jobs, {len(summary['rows'])} merged trees")
+        else:
+            print(merge_run(args.workflow, args.year, args.arm, args.jobs_dir, args.remerge,
+                            args.exclusions, args.fileset_json, args.output_root))
+        raise SystemExit(0)
 
     try:
         group_by = json.loads(args.group_by)

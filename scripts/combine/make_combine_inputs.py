@@ -1,22 +1,19 @@
-"""Build combine input TH1Ds + datacard from scored parquets (yaml-driven).
+"""Datacards and templates for one era and signal arm (and the shared ROOT/datacard writers).
 
-Consumes the `combine:` block of the workflow yaml and the score-augmented
-parquets written by scripts/mva/run_inference.py:
+    python3 scripts/combine/make_combine_inputs.py -w hww_legacy_slim_ab -y 2022postEE --arm A --input_root $ROOT
+    python3 scripts/combine/make_combine_inputs.py -w hww_legacy_slim_ab -y 2022postEE --arm A --input_root $ROOT --from_run
 
-    outputs/<workflow>/<year>/<variation>/mva/<sample>.parquet
-
-Each event is assigned to a channel by argmax over the mva_score_<class>
-columns; the fit discriminant D in that channel is the winning class score.
-Per-sample lumi*xsec/sumw scaling comes from the parquet's self-normalising
-schema metadata (stamped by base.py / merge_parquets) — no coffea sidecar.
-
-Weight-based shape systematics are read from the nominal parquet's
-weight_<name>Up/Down columns. Output mirrors the legacy b-hive v3 builder:
-6 channels x 6 processes x (nominal + 2*N_syst) TH1Ds, plus per-channel
-Asimov bkg-only data_obs.
-
-Usage:
-  python scripts/combine/make_combine_inputs.py -w hww_MVA -y 2022postEE
+Train path: joins the merged train trees (run_postprocess.py --mode train) with their
+held-out scores (scripts/mva/run_inference.py) and fills templates for nominal, every
+weight variation and every object shift. --from_run: uses the merged RUN templates
+(run_postprocess.py --mode run). Both then build the cards with the same tested
+builder: argmax channel, winning-class score bins, L*xsec/full-generated sumw (Route B
+scale for arm B), negrw selected-yield renormalisation, the A-only 3FS/4FS scheme
+nuisance, shape-only background scales and the tt hDamp alternative templates from
+the workflow YAML `combine` block. Output (never overwritten):
+  train: <root>/outputs/<wf>__train_merged/<era>/cards_<arm>[_STALE]/
+  run:   <root>/outputs/<wf>__run_<arm>_merged/<era>/cards[_STALE]/
+each with scored.coffea, scoring_policy.json and cards/{templates.root,datacard.txt}.
 """
 
 import argparse
@@ -47,21 +44,18 @@ LUMI_FILE = Path.cwd() / "analysis" / "postprocess" / "luminosity.yaml"
 
 
 def parse_args():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "-w", "--workflow", required=True,
-        choices=[f.stem for f in (Path.cwd() / "analysis" / "workflows").glob("*.yaml")],
-        help="workflow yaml name (must contain a 'combine:' block)",
-    )
-    parser.add_argument(
-        "-y", "--year", required=True,
-        choices=["2022preEE", "2022postEE", "2023preBPix", "2023postBPix"],
-        help="data-taking year",
-    )
-    parser.add_argument(
-        "--variation", default="nominal",
-        help="which variation's mva/ parquets to histogram (default: nominal)",
-    )
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("-w", "--workflow", required=True,
+                        choices=[f.stem for f in (Path.cwd() / "analysis" / "workflows").glob("*.yaml")])
+    parser.add_argument("-y", "--year", required=True,
+                        choices=["2022preEE", "2022postEE", "2023preBPix", "2023postBPix"])
+    parser.add_argument("--arm", choices=["A", "B"], required=True)
+    parser.add_argument("--input_root", "--output_root", dest="input_root", required=True, help="output root of the production / postprocess")
+    parser.add_argument("--from_run", action="store_true", help="cards from merged RUN templates")
+    parser.add_argument("--output", default=None, help="new output directory (default: see above)")
+    parser.add_argument("--not_applicable", default=None, help="YAML {sample: [nuisances]} declared not applicable")
+    parser.add_argument("--folds", type=int, default=5)
+    parser.add_argument("--allow_diagnostic_model", action="store_true", help="isolated software checks only")
     return parser.parse_args()
 
 
@@ -527,156 +521,105 @@ def write_datacard(datacard_path, root_name, combine, proc_hists, edges,
     return yields
 
 
+
+def _scores_dir(mdir, arm):
+    found = [d for d in (mdir / f"mva_{arm}", mdir / f"mva_{arm}_STALE") if (d / "provenance.json").is_file()]
+    if not found:
+        sys.exit(f"No scores for arm {arm} in {mdir}: run scripts/mva/run_inference.py first")
+    if len(found) == 2:
+        sys.exit(f"Both {found[0].name} and {found[1].name} exist in {mdir}: remove the one not wanted")
+    return found[0]
+
+
 def main():
     args = parse_args()
     logging.basicConfig(level=logging.INFO, format="%(message)s")
+    import hashlib
+    import json
+    from coffea.util import load, save
+    from analysis.features.hww import signature, selection_signature
+    from analysis.models.registry import FoldModels
+    from analysis.processors.base import _routeb_provenance
+    from analysis.sinks.slim_inputs import MergedSlimInputs, merged_dir
+    from analysis.stitching.hplusc_routeb import RouteBConfig
+    from scripts.combine.alternative_templates import alternative_sample_names
+    from scripts.combine.build_cards_from_templates import negrw_identity
+    from scripts.combine.slim_templates import arm_config, score_slim, write_cards
 
-    cfg = WorkflowConfigBuilder(workflow=args.workflow).build_workflow_config()
-    if cfg.combine is None:
-        sys.exit(f"workflow {args.workflow} has no 'combine:' block in its yaml")
-    combine = cfg.combine
-
-    classes = combine["classes"]
-    signal = combine["signal"]
-    backgrounds = [c for c in classes if c != signal]
-    processes = [signal] + backgrounds
-    channels_by_class = {cls: ch for ch, cls in combine["channels"].items()}
-    channels = list(combine["channels"].keys())
-    process_map = combine["process_map"]
-    binning = combine["binning"]
-    if binning.get("edges"):
-        edges = np.array(binning["edges"], dtype=float)
-        nbins = len(edges) - 1
+    base_cfg = WorkflowConfigBuilder(workflow=args.workflow).build_workflow_config()
+    cfg = arm_config(base_cfg, args.arm)
+    routeb = RouteBConfig.from_workflow(args.workflow)
+    if routeb is None or not routeb.defer_selection:
+        sys.exit("Use an inclusive A/B workflow (stitching.hplusc_routeb.defer_selection)")
+    root = Path(args.input_root)
+    if args.from_run:
+        run_dir = root / "outputs" / f"{args.workflow}__run_{args.arm}_merged" / args.year
+        if not (run_dir / "run.coffea").is_file():
+            sys.exit(f"No merged RUN output in {run_dir}: run run_postprocess.py --mode run first")
+        output = load(str(run_dir / "run.coffea"))
+        stale = next(iter(output["provenance"].get("stale_model", {None})))
+        policy = dict(source_mode="run", signal_arm=args.arm, stale_model=stale,
+                      run_output_sha256=hashlib.sha256((run_dir / "run.coffea").read_bytes()).hexdigest(),
+                      coverage=json.loads((run_dir / "coverage.json").read_text()))
+        dest = Path(args.output) if args.output else run_dir / ("cards" + ("_STALE" if stale else ""))
     else:
-        nbins = binning["nbins"]
-        edges = np.linspace(binning["start"], binning["stop"], nbins + 1)
-    score_cols = [f"mva_score_{c}" for c in classes]
-    variations = build_variations(combine["shape_systematics"])
+        mdir = merged_dir(args.workflow, args.year, root)
+        sdir = _scores_dir(mdir, args.arm)
+        prov = json.loads((sdir / "provenance.json").read_text())
+        stale = prov.get("stale_model")
+        models = FoldModels(prov["model_manifest"], signature(cfg), selection_signature(cfg), cfg.combine["classes"],
+                            args.folds, args.allow_diagnostic_model, year=args.year, slim_arm=args.arm, stale=stale)
+        if models.manifest_hash != prov["model_manifest_sha256"]:
+            sys.exit(f"{sdir}: scored with a model whose manifest has since changed; rerun run_inference.py")
+        source = MergedSlimInputs(mdir, args.workflow, args.year, cfg, get_dataset_config(args.year),
+                                  signature(cfg), selection_signature(cfg), negrw_identity(cfg),
+                                  _routeb_provenance(args.workflow), args.folds)
+        if prov["inventory_sha256"] != source.inventory_sha256:
+            sys.exit(f"{sdir}: scores belong to a different merge; rerun run_inference.py")
+        score_cols = [f"mva_score_{c}" for c in cfg.combine["classes"]]
 
-    # neg-weight reweighting uncertainty: one shape nuisance on vjets (built inside
-    # process_sample from the 20-model ensemble spread weight_negrw_std). Enabled iff
-    # the vjets templates are reweighted. Up/Down carry a sentinel col (not a real
-    # weight column) -> handled specially in process_sample.
-    NEGRW_SHAPE = combine.get("negrw_shape_name", "CMS_negrw_vjets")
-    negrw_vars = [(f"{NEGRW_SHAPE}Up", "__negrw__"), (f"{NEGRW_SHAPE}Down", "__negrw__")]
-    variations = variations + negrw_vars
+        def scorer(table, md):
+            stored = pq.read_table(sdir / md["shift"] / f"{md['sample']}.parquet")
+            if not np.array_equal(stored["event"].to_numpy(), table["event"].to_numpy()):
+                raise ValueError(f"{md['sample']}/{md['shift']}: scores and tree rows differ")
+            return np.column_stack([stored[c].to_numpy() for c in score_cols]).astype(np.float32)
 
-    lumi = load_lumi(args.year)
-
-    base_dir = OUTPUT_DIR / args.workflow / args.year
-    var_dir = base_dir / args.variation if (base_dir / args.variation).exists() else base_dir
-    mva_dir = var_dir / "mva"
-    if not mva_dir.exists():
-        sys.exit(f"scored parquets not found: {mva_dir} "
-                 f"(run scripts/mva/run_inference.py first)")
-
-    combine_to_samples = gather_samples(args.year, process_map)
-
-    # accumulator: proc_hists[channel][combine_proc][var_name] = (counts, sumw2)
-    proc_hists = {
-        ch: {cp: {v: (np.zeros(nbins), np.zeros(nbins)) for v, _ in variations}
-             for cp in processes}
-        for ch in channels
-    }
-
-    for cp in processes:
-        for sample in combine_to_samples.get(cp, []):
-            pq_path = mva_dir / f"{sample}.parquet"
-            if not pq_path.exists():
-                logging.info(f"  [skip] {cp}/{sample}: no {pq_path.name}")
-                continue
-            result = process_sample(pq_path, sample, args.year, base_dir, classes,
-                                    score_cols, channels_by_class,
-                                    variations, nbins, edges, lumi,
-                                    is_vjets=(cp == "vjets"),
-                                    negrw_shape_name=NEGRW_SHAPE)
-            if result is None:
-                continue
-            for ch in channels:
-                for v, hh in result[ch].items():
-                    acc_c, acc_s2 = proc_hists[ch][cp][v]
-                    proc_hists[ch][cp][v] = (acc_c + hh[0], acc_s2 + hh[1])
-            logging.info(f"  [ok]  {cp:<10s} {sample}")
-
-    # --- Object-shift (kinematic) systematics ----------------------------------
-    # JES/JER/lepton-scale live in separate parquet dirs <syst>Up / <syst>Down with
-    # SHIFTED kinematics -> shifted MVA scores -> events migrate argmax channels.
-    # MC-only, weight_nominal only. We re-run the per-sample histogramming on each
-    # shift dir's mva/ parquets (scored by run_inference) and add the templates as
-    # extra datacard shape rows. A process with no shift parquet falls back to its
-    # nominal template (systematic flat for it) so combine doesn't see a fake 100% shape.
-    obj_shift_systs = []
-    for d in sorted(glob.glob(str(base_dir / "*Up"))):
-        nm = Path(d).name
-        if nm.endswith("Up") and (Path(d) / "mva").is_dir() \
-                and (base_dir / f"{nm[:-2]}Down" / "mva").is_dir():
-            obj_shift_systs.append(nm[:-2])
-    obj_shift_vars = [(f"{s}{dn}", "weight_nominal")
-                      for s in obj_shift_systs for dn in ("Up", "Down")]
-    for ch in channels:
-        for cp in processes:
-            for vn, _ in obj_shift_vars:
-                proc_hists[ch][cp][vn] = (np.zeros(nbins), np.zeros(nbins))
-    for vn, _ in obj_shift_vars:
-        sdir = base_dir / vn / "mva"
-        for cp in processes:
-            for sample in combine_to_samples.get(cp, []):
-                pq_path = sdir / f"{sample}.parquet"
-                if not pq_path.exists():
-                    continue
-                res = process_sample(pq_path, sample, args.year, base_dir, classes,
-                                     score_cols, channels_by_class,
-                                     [(vn, "weight_nominal")], nbins, edges, lumi,
-                                     is_vjets=(cp == "vjets"))
-                if res is None:
-                    continue
-                for ch in channels:
-                    ac, as2 = proc_hists[ch][cp][vn]
-                    hh = res[ch][vn]
-                    proc_hists[ch][cp][vn] = (ac + hh[0], as2 + hh[1])
-    # fallback to nominal where a (channel, process) got no shift events
-    for ch in channels:
-        for cp in processes:
-            nom_c, nom_s2 = proc_hists[ch][cp]["nominal"]
-            for vn, _ in obj_shift_vars:
-                c, _s2 = proc_hists[ch][cp][vn]
-                if c.sum() <= 0 < nom_c.sum():
-                    proc_hists[ch][cp][vn] = (nom_c.copy(), nom_s2.copy())
-    variations = variations + obj_shift_vars
-    logging.info(f"Folded {len(obj_shift_systs)} object-shift systematics: {obj_shift_systs}")
-
-    # Floor non-positive template bins (negative-weight NLO MC, here low-stat
-    # vjets) so combine can fit them; nominal+systematics clipped together.
-    n_clip = clip_negative_bins(proc_hists, channels, processes, variations)
-    logging.info(f"\nClipped {n_clip} non-positive nominal bins to floor")
-
-    if combine.get("smooth_shapes"):
-        n_sm = smooth_shape_variations(proc_hists, channels, processes, variations)
-        logging.info(f"Smoothed {n_sm} shape variations (LOWESS, AN-23-102 7.2.1)")
-        # re-floor in case smoothing produced sub-floor bins
-        clip_negative_bins(proc_hists, channels, processes, variations)
-
-    root_path = Path.cwd() / combine["output"]["root"]
-    datacard_path = Path.cwd() / combine["output"]["datacard"]
-
-    n = write_root(root_path, proc_hists, channels, processes, variations, edges)
-    logging.info(f"\nWrote {n} TH1Ds -> {root_path}")
-
-    obs = write_data_obs(root_path, proc_hists, channels, backgrounds, edges)
-    logging.info("data_obs (Asimov bkg-only) per channel:")
-    for ch in channels:
-        logging.info(f"  {ch:<14s} {obs[ch]:>12.3f}")
-
-    yields = write_datacard(datacard_path, Path(combine["output"]["root"]).name,
-                            combine, proc_hists, edges,
-                            obj_shift_systs=obj_shift_systs)
-    logging.info(f"\nDatacard -> {datacard_path}")
-    logging.info(f"\nPer-channel x per-process nominal yields:")
-    logging.info("  " + "channel".ljust(14) + "".join(f"{p:>12s}" for p in processes) + f"{'total':>12s}")
-    for ch in channels:
-        total = sum(yields[(ch, p)] for p in processes)
-        row = "  " + ch.ljust(14) + "".join(f"{yields[(ch, p)]:>12.3f}" for p in processes)
-        logging.info(row + f"{total:>12.3f}")
+        from scripts.mva.run_inference import inputs_sha256
+        eras = models.meta.get("training_data", {}).get("split_eras", [])
+        output, counts = score_slim(source, cfg, routeb, args.arm, models, scorer=scorer,
+                                    input_manifest_sha256=None if stale else inputs_sha256(args.workflow, eras, root))
+        policy = dict(source_mode="train", signal_arm=args.arm, stale_model=stale, counts=counts,
+                      model_manifest_sha256=models.manifest_hash, scores=str(sdir),
+                      inventory_sha256=source.inventory_sha256, negrw_model_sha256=source.negrw_hash,
+                      negrw_policy="already applied; selected-yield renormalization at template merge",
+                      diagnostic_model=bool(models.meta.get("diagnostic_only", False)),
+                      required_object_shifts=source.required_shifts,
+                      coverage=json.loads((mdir / "coverage.json").read_text()))
+        dest = Path(args.output) if args.output else mdir / (f"cards_{args.arm}" + ("_STALE" if stale else ""))
+    if dest.exists():
+        sys.exit(f"Refusing to overwrite {dest}")
+    if stale:
+        logging.warning(f"STALE MODEL ({stale}): these cards must be redone after retraining")
+    # alternative samples (e.g. tt hDamp) build only their nuisance's templates
+    alternatives = alternative_sample_names(base_cfg.combine)
+    alternative = None
+    if alternatives:
+        alternative = dict(output, samples={s: e for s, e in output["samples"].items() if s in alternatives})
+        output = dict(output, samples={s: e for s, e in output["samples"].items() if s not in alternatives})
+    na = yaml.safe_load(Path(args.not_applicable).read_text()) if args.not_applicable else {}
+    # combine.applicability: nuisances produced only for some datasets (prefix gates in the corrections)
+    for nuisance, spec in (base_cfg.combine.get("applicability") or {}).items():
+        prefixes = tuple(spec["dataset_prefixes"])
+        if not prefixes or not spec.get("source"):
+            sys.exit(f"combine.applicability.{nuisance}: needs dataset_prefixes and a source")
+        for sample in output["samples"]:
+            if not sample.startswith(prefixes) and nuisance not in na.get(sample, []):
+                na.setdefault(sample, []).append(nuisance)
+    policy["applicability"] = base_cfg.combine.get("applicability") or {}
+    dest.mkdir(parents=True)
+    save(dict(output, samples={**output["samples"], **(alternative or {}).get("samples", {})}), str(dest / "scored.coffea"))
+    (dest / "scoring_policy.json").write_text(json.dumps(policy, indent=2, sort_keys=True, default=str) + "\n")
+    print(write_cards(output, base_cfg, routeb, args.arm, args.year, dest / "cards", policy, na, alternative))
 
 
 if __name__ == "__main__":

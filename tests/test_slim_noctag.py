@@ -92,7 +92,7 @@ class NoTagSlim(unittest.TestCase):
                 self.assertEqual([c for c in channel_layout(cfg.combine) if c.startswith('SR_')], ['SR_hplusc'])
                 self.assertFalse(cfg.combine.get('channel_splits'))
                 self.assertEqual(len(channel_layout(cfg.combine)), 6)
-                self.assertIsNone(validate(cfg, 'legacy_slim', 5))
+                self.assertIsNone(validate(cfg, 'train', 5))
                 order = list(cfg.object_selection)
                 for producer, consumer in [('muons', 'electrons'), ('leptons', 'cjets'),
                                            ('cjets', 'candidate_cjet'), ('met', 'mTll')]:

@@ -206,7 +206,7 @@ def main():
         if not a.model_manifest:
             p.error('fitbins needs --model_manifest')
         from analysis.models.registry import FoldModels
-        from scripts.combine.score_slim import arm_config, check_model_binding
+        from scripts.combine.slim_templates import arm_config, check_model_binding
         c2 = arm_config(cfg, a.arm)
         models = [FoldModels(a.model_manifest, signature(c2), selection_signature(c2), c2.combine['classes'],
                              a.folds, False, year=e, slim_arm=a.arm) for e in a.eras][0]

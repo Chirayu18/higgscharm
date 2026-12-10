@@ -7,10 +7,9 @@ from coffea import processor
 from coffea.nanoevents import NanoAODSchema
 from coffea.analysis_tools import PackedSelection
 from coffea.nanoevents.methods.vector import LorentzVector
-from analysis.utils import dump_lumi, update, add_cutflow, dump_parquet
-from analysis.utils.parquet_writer import dump_chunk_sumw
+from analysis.utils import dump_lumi, update, add_cutflow
 from analysis.workflows.config import WorkflowConfigBuilder
-from analysis.histograms import HistBuilder, fill_histograms
+from analysis.histograms import HistBuilder
 
 from analysis.corrections.correction_manager import (
     object_corrector_manager,
@@ -36,13 +35,13 @@ class BaseProcessor(processor.ProcessorABC):
         year: str,
         output_format: str,
         output_location: str,
-        mode: str = "legacy",
+        mode: str = "train",
         folds: int = 5,
         model_manifest: str = None,
         allow_diagnostic_model: bool = False,
-        slim_ntuple: bool = False,
+        arm: str = None,
     ):
-        self.mode, self.folds, self.slim_ntuple = mode, folds, slim_ntuple
+        self.mode, self.folds, self.arm = mode, folds, arm
         self.year = year
         self.workflow = workflow
         self.output_format = output_format
@@ -52,28 +51,26 @@ class BaseProcessor(processor.ProcessorABC):
         self.workflow_config = config_builder.build_workflow_config()
         from analysis.processing_modes import validate
         from analysis.features.hww import signature, selection_signature
-        self._models = validate(self.workflow_config, mode, folds, model_manifest, allow_diagnostic_model, year=year)
-        self._feature_hash = signature(self.workflow_config) if mode != "legacy" else None
-        self._selection_hash = selection_signature(self.workflow_config) if mode != "legacy" else None
-        if mode == "train":
-            # Freeze signatures before the operational shift toggle: TRAIN/RUN share nominal physics.
-            self.workflow_config.corrections_config = deepcopy(self.workflow_config.corrections_config)
-            self.workflow_config.corrections_config["object_shifts"] = False
+        self._models = validate(self.workflow_config, mode, folds, model_manifest, allow_diagnostic_model,
+                                year=year, arm=arm, workflow=workflow)
+        self._feature_hash = signature(self.workflow_config)
+        self._selection_hash = selection_signature(self.workflow_config)
         self.histogram_config = self.workflow_config.histogram_config
         # Route B H+c 3FS/4FS stitching (2026-11-12, from proposal HTOWW-ROUTEB-SOL-20261105). None unless the
         # workflow YAML has a `stitching: hplusc_routeb:` block, so every other workflow (Run A) is untouched.
+        # Inclusive (defer_selection) workflows: TRAIN keeps both schemes with the GEN split columns; RUN applies
+        # the requested signal arm in the job.
         from analysis.stitching.hplusc_routeb import RouteBConfig
         self._routeb = RouteBConfig.from_workflow(workflow)
-        if self._routeb is not None and self._routeb.defer_selection and mode != "legacy_slim":
-            raise ValueError("Deferred signal selection requires legacy_slim output and explicit offline A/B selection")
         self._routeb_provenance = None
         self._routeb_scheme_cache = {}
         if self._routeb is not None:
-            if mode == "legacy" and output_format == "coffea":
-                # process_shift's metadata["sumw"] would be taken AFTER the stitch mask -> wrong normalisation
-                raise NotImplementedError("Route B stitching supports parquet or TRAIN/RUN output, not legacy coffea")
             self._routeb_provenance = _routeb_provenance(workflow)
         self.histograms = HistBuilder(self.workflow_config).build_histogram()
+        # Alternative samples (combine.alternative_samples, e.g. tt hDamp) replace a nominal
+        # sample in one nuisance's templates only: nominal tree, no object shifts or weight variations.
+        from scripts.combine.alternative_templates import alternative_sample_names
+        self._alternatives = alternative_sample_names(self.workflow_config.combine)
         # lazily-loaded neg-weight reweighting ensemble (see _score_negrw)
         self._negrw_bundle = None
         # sha256 of the negrw model bytes RUN actually scored with (_negrw_model_identity)
@@ -81,7 +78,7 @@ class BaseProcessor(processor.ProcessorABC):
 
     def process(self, events):
         self.is_mc = hasattr(events, "genWeight")
-        # Route B: compute the stitch record on the FULL pre-veto chunk (same events as dump_chunk_sumw), keep a
+        # Route B: compute the stitch record on the FULL pre-veto chunk (same events as the sumw below), keep a
         # handle on the full chunk for every sumw below, then drop the events the other scheme supplies.
         events_full, stitch_payload, stitch_keep = events, None, None
         if self.is_mc and self._routeb is not None:
@@ -93,79 +90,74 @@ class BaseProcessor(processor.ProcessorABC):
                 stitch_payload = routeb_io.record_payload(
                     _s, sample_name, self.year, events.behavior["__events_factory__"]._partition_key)
                 if self._routeb.defer_selection:
-                    # GEN properties follow each event through nominal and
-                    # shifted selections. Do not discard either scheme region.
-                    events["gen_routeb_cjet_multiplicity"] = n_cjets
-                    events["routeb_keep"] = stitch_keep
-                    stitch_keep = None
-                if self.mode == "legacy" and self.output_format == "parquet":
-                    routeb_io.write_record(stitch_payload, self.workflow, self.year, self.output_location)
-        # Record this chunk's full generator sumw BEFORE any selection/veto, so the
-        # parquet normalisation is correct even for chunks that select zero events
-        # (which otherwise write no shard and lose their sumw). Pre-veto `events`.
-        if self.mode == "legacy" and self.output_format == "parquet" and self.is_mc:
-            dump_chunk_sumw(events_full, self.workflow, self.year, self.output_location)
-        shifts = None
+                    if self.mode == "train":
+                        # GEN properties follow each event through nominal and
+                        # shifted selections. Do not discard either scheme region.
+                        events["gen_routeb_cjet_multiplicity"] = n_cjets
+                        events["routeb_keep"] = stitch_keep
+                        stitch_keep = None
+                    elif self.arm == "A":
+                        # A: all central 4FS, no 3FS (same rows as slim_ab.arm_mask)
+                        stitch_keep = np.full(len(events), scheme == "4FS", dtype=bool)
+                    # B: keep the Route B complementary GEN split (stitch_keep as computed)
         if stitch_keep is not None:
             events = events[stitch_keep]
-        if stitch_keep is not None and not stitch_keep.any() and self.mode not in ("run", "legacy_slim"):
-            # Route B chunk with no kept event: nothing to select. The stats below (TRAIN) still record its full
-            # sumw and stitch record. RUN mode falls through so evaluated_shifts stays complete.
-            output = {}
-        else:
-            vetoed_events, shifts = object_corrector_manager(
-                events=events,
-                year=self.year,
-                corrections_config=self.workflow_config.corrections_config,
-            )
-            output = processor.accumulate(
-                self.process_shift(update(vetoed_events, collections), shift)
-                for collections, shift in shifts
-                if self.mode != "train" or shift is None
-            )
-        if self.mode != "legacy":
-            from analysis.filesets.utils import get_dataset_config
-            from analysis.sinks.hww import dataset_info
-            sample, info = dataset_info(events.metadata["dataset"], get_dataset_config(self.year))
-            # BEFORE veto and selections, once per chunk, including zero-selection chunks.
-            # FULL chunk (events_full), never the stitch-masked events: F_s must count every generated event.
-            stats = {"sumw": float(ak.sum(events_full.genWeight)) if self.is_mc else float(len(events_full)),
-                     "sumw2": float(ak.sum(events_full.genWeight**2)) if self.is_mc else float(len(events_full)),
-                     "events_read": len(events_full), "chunks_read": 1,
-                     "chunks": {events.behavior["__events_factory__"]._partition_key}}
-            if stitch_payload is not None:
-                # one JSON STRING per chunk key: coffea's accumulate adds values under equal keys, so a chunk
-                # accumulated twice becomes concatenated (invalid) JSON and routeb_io.sums_from_sink_entry raises
-                # instead of silently doubling F_s / K_s.
-                stats["routeb_stitch"] = {stitch_payload["partition_key"]: json.dumps(stitch_payload, sort_keys=True)}
-            entry = output.setdefault("samples", {}).setdefault(sample, {})
-            entry.update(stats)
-            entry.setdefault("selected_events", 0)
-            if self.mode == "legacy_slim":
-                counts = entry.setdefault("selected_events_by_shift", {})
-                for _, sh in shifts:
-                    counts.setdefault(sh or "nominal", 0)
-            if self.mode in ("run", "legacy_slim"):
-                # Which object shifts were evaluated on this chunk (before any selection),
-                # so the card builder can tell a real zero-yield shift from a missing one.
-                key = stats["chunks"]
-                entry["evaluated_shifts"] = {s: set(key) for _, s in shifts if s is not None}
-            output["provenance"] = {"mode": {self.mode}, "year": {self.year},
-                                    "features_hash": {self._feature_hash},
-                                    "selection_hash": {self._selection_hash}, "folds": {self.folds}}
-            if self.mode == "legacy_slim":
-                output["provenance"]["legacy_slim_schema_version"] = {3}
-                output["provenance"]["signal_retention"] = {"inclusive_4fs_3fs" if self._routeb is not None and self._routeb.defer_selection else "workflow_selected"}
-                output["provenance"]["negrw_policy"] = {"applied_to_weights"}
-            if self._models:
-                output["provenance"]["model_manifest_hash"] = {self._models.manifest_hash}
-            if self.mode in ("run", "legacy_slim"):
-                # G2 (2026-11-12): identity of the negrw model actually consumed ("disabled" without a negrw
-                # block). Recorded on every RUN chunk, vjets or not, so a merge can refuse mixed models.
-                output["provenance"]["negrw_model_sha256"] = {self._negrw_model_identity()}
-            if self._routeb_provenance is not None:
-                # stitching block + sha256 of analysis/stitching/*.py (Run A outputs carry no such key)
-                output["provenance"]["routeb_stitching"] = {self._routeb_provenance}
+        # Every chunk falls through, even with no kept event, so the per-shift
+        # coverage and full-generated sums below stay complete.
+        from analysis.filesets.utils import get_dataset_config
+        from analysis.sinks.hww import dataset_info
+        sample, info = dataset_info(events.metadata["dataset"], get_dataset_config(self.year))
+        vetoed_events, shifts = object_corrector_manager(
+            events=events,
+            year=self.year,
+            corrections_config=self.workflow_config.corrections_config,
+        )
+        if sample in self._alternatives:
+            shifts = [(c, sh) for c, sh in shifts if sh is None]
+        output = processor.accumulate(
+            self.process_shift(update(vetoed_events, collections), shift)
+            for collections, shift in shifts
+        )
+        # BEFORE veto and selections, once per chunk, including zero-selection chunks.
+        # FULL chunk (events_full), never the stitch-masked events: F_s must count every generated event.
+        stats = {"sumw": float(ak.sum(events_full.genWeight)) if self.is_mc else float(len(events_full)),
+                 "sumw2": float(ak.sum(events_full.genWeight**2)) if self.is_mc else float(len(events_full)),
+                 "events_read": len(events_full), "chunks_read": 1,
+                 "chunks": {events.behavior["__events_factory__"]._partition_key}}
+        if stitch_payload is not None:
+            # one JSON STRING per chunk key: coffea's accumulate adds values under equal keys, so a chunk
+            # accumulated twice becomes concatenated (invalid) JSON and routeb_io.sums_from_sink_entry raises
+            # instead of silently doubling F_s / K_s.
+            stats["routeb_stitch"] = {stitch_payload["partition_key"]: json.dumps(stitch_payload, sort_keys=True)}
+        entry = output.setdefault("samples", {}).setdefault(sample, {})
+        entry.update(stats)
+        entry.setdefault("selected_events", 0)
+        if self.mode == "train":
+            counts = entry.setdefault("selected_events_by_shift", {})
+            for _, sh in shifts:
+                counts.setdefault(sh or "nominal", 0)
+        # Which object shifts were evaluated on this chunk (before any selection),
+        # so the card builder can tell a real zero-yield shift from a missing one.
+        entry["evaluated_shifts"] = {s: set(stats["chunks"]) for _, s in shifts if s is not None}
+        output["provenance"] = {"mode": {self.mode}, "year": {self.year},
+                                "features_hash": {self._feature_hash},
+                                "selection_hash": {self._selection_hash}, "folds": {self.folds}}
+        if self.mode == "train":
+            output["provenance"]["legacy_slim_schema_version"] = {3}
+            output["provenance"]["signal_retention"] = {"inclusive_4fs_3fs" if self._routeb is not None and self._routeb.defer_selection else "workflow_selected"}
+            output["provenance"]["negrw_policy"] = {"applied_to_weights"}
+        if self._models:
+            output["provenance"]["model_manifest_hash"] = {self._models.manifest_hash}
+            if self._models.stale:
+                output["provenance"]["stale_model"] = {self._models.stale}
+        if self.mode == "run" and self.arm is not None:
+            output["provenance"]["signal_arm"] = {self.arm}
+        # G2 (2026-11-12): identity of the negrw model actually consumed ("disabled" without a negrw
+        # block). Recorded on every chunk, vjets or not, so a merge can refuse mixed models.
+        output["provenance"]["negrw_model_sha256"] = {self._negrw_model_identity()}
+        if self._routeb_provenance is not None:
+            # stitching block + sha256 of analysis/stitching/*.py (Run A outputs carry no such key)
+            output["provenance"]["routeb_stitching"] = {self._routeb_provenance}
         return output
 
     def _routeb_scheme(self, dataset):
@@ -203,7 +195,6 @@ class BaseProcessor(processor.ProcessorABC):
     def process_shift(self, events, shift):
         year = self.year
         dataset = events.metadata["dataset"]
-        histograms = deepcopy(self.histograms)
 
         # initialize output dictionary to store histograms/arrays and metadata
         output = {}
@@ -259,7 +250,7 @@ class BaseProcessor(processor.ProcessorABC):
                     dataset=dataset,
                     workflow_config=self.workflow_config,
                     category=category,
-                    shift="train_nominal" if self.mode == "train" else shift,
+                    shift=shift,
                 )
                 if self._routeb is not None and shift is None and self.is_mc:
                     self._routeb_3fs_pdf(pruned_ev, dataset, weights_container)
@@ -278,39 +269,14 @@ class BaseProcessor(processor.ProcessorABC):
                 # the SR events are disjoint-by-construction from the veto_emu_sr training
                 # region, so no hold-out is needed. See analysis/processors/negrw.py.
                 negrw_cfg = self.workflow_config.negrw
-                if self.mode != "legacy_slim" and negrw_cfg and _dataset_matches(dataset, negrw_cfg.get("datasets")):
+                # RUN scores g here and folds it into the templates; TRAIN applies it to the stored weights.
+                if self.mode == "run" and negrw_cfg and _dataset_matches(dataset, negrw_cfg.get("datasets")):
                     g_central, g_std = self._score_negrw(negrw_cfg, variables_map)
                     variables_map["weight_negrw"] = g_central
                     variables_map["weight_negrw_std"] = g_std
 
-                if self.mode != "legacy":
-                    self._mode_sink(output, pruned_ev, weights_container, variables_map, category, shift)
-                elif self.output_format == "coffea":
-                    fill_histograms(
-                        histogram_config=self.histogram_config,
-                        weights_container=weights_container,
-                        variables_map=variables_map,
-                        histograms=histograms,
-                        category=category,
-                        is_mc=self.is_mc,
-                        shift=shift,
-                        flow=True,
-                    )
-                elif self.output_format == "parquet":
-                    dump_parquet(
-                        events=events,
-                        weights_container=weights_container,
-                        variables_map=variables_map,
-                        workflow=self.workflow,
-                        year=year,
-                        category=category,
-                        output_location=self.output_location,
-                        shift=shift,
-                    )
+                self._mode_sink(output, pruned_ev, weights_container, variables_map, category, shift)
 
-        # add histograms to output dictionary
-        if self.mode == "legacy" and self.output_format == "coffea":
-            output["histograms"] = histograms
         return output
 
     def _mode_sink(self, output, events, weights, variables, category, shift):
@@ -324,7 +290,7 @@ class BaseProcessor(processor.ProcessorABC):
         sample, info = dataset_info(events.metadata["dataset"], get_dataset_config(self.year))
         if shift is None:
             output.setdefault("samples", {}).setdefault(sample, {})["selected_events"] = len(events)
-        if self.mode == "legacy_slim":
+        if self.mode == "train":
             output.setdefault("samples", {}).setdefault(sample, {}).setdefault("selected_events_by_shift", {})[shift or "nominal"] = len(events)
         nominal = np.asarray(weights.weight(), dtype=np.float64)
         if not np.all(np.isfinite(nominal)):
@@ -332,7 +298,7 @@ class BaseProcessor(processor.ProcessorABC):
         if self.mode == "run":
             scores = self._models.score(matrix(cols), event)
             weight_map = ({"nominal": nominal} if shift is None else {shift: nominal})
-            if self.is_mc and shift is None:
+            if self.is_mc and shift is None and sample not in self._alternatives:
                 weight_map.update({v: np.asarray(weights.weight(v), dtype=np.float64)
                                    for v in sorted(weights.variations)})
             combine = self.workflow_config.combine
@@ -360,7 +326,7 @@ class BaseProcessor(processor.ProcessorABC):
                 fill_histogram(controls, self.histogram_config, variables, category,
                                nominal, "nominal", flow=True)
                 entry["controls"] = controls
-        if self.mode in ("train", "legacy_slim") or self.slim_ntuple:
+        if self.mode == "train":
             arrays = dict(cols)
             arrays.update(event=event, run=ak.to_numpy(events.run),
                           luminosityBlock=ak.to_numpy(events.luminosityBlock),
@@ -368,19 +334,18 @@ class BaseProcessor(processor.ProcessorABC):
                           process=[info["process"]] * len(events), sample=[sample] * len(events))
             arrays.update(labels(info["process"].strip(),
                                  self.workflow_config.mva["labels"]["process_groups"], len(events)))
-            if self.mode in ("run", "legacy_slim") and shift is None and self.is_mc:
+            if shift is None and self.is_mc and sample not in self._alternatives:
                 arrays.update({"weight_" + v: weights.weight(v) for v in sorted(weights.variations)})
-            if self.mode == "legacy_slim":
-                if self._routeb is not None and self._routeb.defer_selection and self._routeb.scheme_of(sample):
-                    arrays["gen_routeb_cjet_multiplicity"] = np.asarray(ak.to_numpy(events.gen_routeb_cjet_multiplicity), dtype=np.int64)
-                    arrays["routeb_keep"] = np.asarray(ak.to_numpy(events.routeb_keep), dtype=np.bool_)
-                for v in ("weight_nominal", *[k for k in arrays if k.startswith("weight_")]):
-                    if not np.all(np.isfinite(arrays[v])):
-                        raise ValueError(f"{sample}: nonfinite slim weight {v}")
+            if self._routeb is not None and self._routeb.defer_selection and self._routeb.scheme_of(sample):
+                arrays["gen_routeb_cjet_multiplicity"] = np.asarray(ak.to_numpy(events.gen_routeb_cjet_multiplicity), dtype=np.int64)
+                arrays["routeb_keep"] = np.asarray(ak.to_numpy(events.routeb_keep), dtype=np.bool_)
+            for v in ("weight_nominal", *[k for k in arrays if k.startswith("weight_")]):
+                if not np.all(np.isfinite(arrays[v])):
+                    raise ValueError(f"{sample}: nonfinite slim weight {v}")
             # Adopt the configured negrw model during slim production, on every
             # object shift. Keep signed weights and generator inputs for closure.
             negrw = self.workflow_config.negrw
-            applied = bool(self.mode == "legacy_slim" and self.is_mc and negrw
+            applied = bool(self.is_mc and negrw
                            and _dataset_matches(sample, negrw.get("datasets")))
             if "weight_negrw" in variables or applied:
                 arrays.update({k: v for k, v in variables.items()
@@ -401,20 +366,18 @@ class BaseProcessor(processor.ProcessorABC):
                               "sample": sample, "year": self.year,
                               "xsec": str(info.get("xsec", "")),
                               "source_file": events.metadata["filename"]}
-            if self.mode == "legacy_slim":
-                extra_metadata.update(legacy_slim_schema_version="3",
-                                      signal_retention="inclusive_4fs_3fs" if self._routeb is not None and self._routeb.defer_selection else "workflow_selected",
-                                      shift=shift or "nominal",
-                                      chunk=events.behavior["__events_factory__"]._partition_key,
-                                      weight_variations=json.dumps(sorted(k[len("weight_"):] for k in arrays
-                                                                         if k.startswith("weight_") and k != "weight_nominal")
-                                                                  if shift is None else []),
-                                      negrw_policy="applied_to_weights",
-                                      negrw_applied="true" if applied else "false")
+            extra_metadata.update(legacy_slim_schema_version="3",
+                                  signal_retention="inclusive_4fs_3fs" if self._routeb is not None and self._routeb.defer_selection else "workflow_selected",
+                                  shift=shift or "nominal",
+                                  chunk=events.behavior["__events_factory__"]._partition_key,
+                                  weight_variations=json.dumps(sorted(k[len("weight_"):] for k in arrays
+                                                                     if k.startswith("weight_") and k != "weight_nominal")
+                                                              if shift is None else []),
+                                  negrw_policy="applied_to_weights",
+                                  negrw_applied="true" if applied else "false")
             if self._routeb_provenance is not None:
                 extra_metadata["routeb_stitching"] = self._routeb_provenance
-            if self.mode in ("run", "legacy_slim"):
-                extra_metadata["negrw_model_sha256"] = self._negrw_model_identity()
+            extra_metadata["negrw_model_sha256"] = self._negrw_model_identity()
             dump_pa_table(arrays, fname, self.output_location, subdirs, extra_metadata=extra_metadata)
 
     def _score_negrw(self, negrw_cfg, variables_map):
@@ -428,13 +391,8 @@ class BaseProcessor(processor.ProcessorABC):
         column order is the persisted `features` list, missing parton kinematics stay
         NaN (HistGradientBoosting handles NaN natively).
         """
-        import joblib
-
         if self._negrw_bundle is None:
-            if self.mode in ("run", "legacy_slim"):
-                self._negrw_model_identity()  # loads the bundle from the hashed bytes
-            else:
-                self._negrw_bundle = joblib.load(negrw_cfg["model"])
+            self._negrw_model_identity()  # loads the bundle from the hashed bytes
         bundle = self._negrw_bundle
         models = bundle["models"]
         features = bundle["features"]
@@ -457,11 +415,10 @@ class BaseProcessor(processor.ProcessorABC):
         return g_central, g_std
 
     def _negrw_model_identity(self):
-        """RUN/slim: sha256 of the negrw model bytes this processor scores with; "disabled" without a negrw block.
+        """sha256 of the negrw model bytes this processor scores with; "disabled" without a negrw block.
 
         The hash and joblib.load use the SAME in-memory bytes, so the recorded identity is the model actually
-        consumed even if the file at negrw.model is replaced while jobs run (G2, 2026-11-12). TRAIN and legacy
-        modes keep loading by path and do not record it (weight-only input, not in the TRAIN hashes).
+        consumed even if the file at negrw.model is replaced while jobs run (G2, 2026-11-12).
         """
         negrw_cfg = self.workflow_config.negrw
         if not negrw_cfg:

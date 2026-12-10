@@ -1,0 +1,127 @@
+# Configuration for HPlusCHToWW multi-class classification
+# Signal (higgs) vs individual backgrounds (tt, st, diboson, vjets)
+
+processes:
+- "default"
+
+# Binning for reweighting (consistent with hww_MVA workflow)
+bins_pt:
+- 0
+- 30
+- 40
+- 60
+- 80
+- 100
+- 120
+- 140
+- 160
+- 180
+- 200
+- 225
+- 250
+- 275
+- 300
+- 325
+- 350
+- 100000
+
+bins_eta:
+- 0
+- 12
+- 20
+- 40
+- 60
+- 72
+- 80
+- 100
+- 120
+- 140
+- 160
+- 180
+- 200
+- 225
+- 250
+- 275
+- 300
+- 325
+- 350
+- 400
+- 450
+- 500
+- 100000
+
+# Keys for pt/eta binning
+pt_key: "dilepton_pt"
+eta_key: "dilepton_mass"
+
+# Processor type
+processor: "LZ4TTCCProcessor"
+
+# Tree name (required but not used for parquet)
+treename: "Events"
+
+# Event-level features for MVA training
+# Based on H+c BDT variables from analysis note (17 variables)
+# NOTE: Variables commented out are not yet in current parquet files
+# Run hww_MVA workflow to generate all variables
+global_features:
+# Kinematic variables
+- "dilepton_pt"         # pT(ll) - momentum of dilepton system
+- "lepton1_pt"          # pT(l1) - momentum of leading lepton
+- "lepton2_pt"          # pT(l2) - momentum of subleading lepton
+- "cjet_cand_pt"        # pT(c) - momentum of charm jet candidate [NOT IN CURRENT PARQUET]
+- "met_pt"              # pT(miss) - missing transverse momentum
+# Transverse mass variables
+- "mtl1"                # mT(l1) - transverse mass (leading lepton, MET)
+- "mtl2"                # mT(l2) - transverse mass (subleading lepton, MET)
+- "dilepton_mass"       # m(ll) - mass of dilepton system
+# Delta R variables [NOT IN CURRENT PARQUET]
+- "delta_R_ll_l1"       # deltaR(ll, l1) - separation between dilepton and leading lepton
+- "delta_R_ll_l2"       # deltaR(ll, l2) - separation between dilepton and subleading lepton
+- "delta_R_ll_c"        # deltaR(ll, c) - separation between dilepton and charm jet
+# Delta phi variables [NOT IN CURRENT PARQUET]
+- "delta_phi_l1PlusMET_c"  # deltaPhi(l1+MET, c) - separation of l1+MET system and charm jet
+- "delta_phi_l1_MET"    # deltaPhi(l1, MET) - separation of leading lepton and MET
+- "delta_phi_l2_MET"    # deltaPhi(l2, MET) - separation of subleading lepton and MET
+# Charm tagging discriminants
+# 2D-CTAG one-hot categories (replaces raw PNet cvsl/cvsb scores; see CTAG.md)
+- "cjet_cand_ctag2d_L0"
+- "cjet_cand_ctag2d_C0"
+- "cjet_cand_ctag2d_C1"
+- "cjet_cand_ctag2d_C2"
+- "cjet_cand_ctag2d_C3"
+- "cjet_cand_ctag2d_C4"
+- "cjet_cand_ctag2d_B0"
+- "cjet_cand_ctag2d_B1"
+- "cjet_cand_ctag2d_B2"
+- "cjet_cand_ctag2d_B3"
+- "cjet_cand_ctag2d_B4"
+# Secondary vertices [NOT IN CURRENT PARQUET]
+- "nSV"                 # Number of secondary vertices
+
+cpf_candidates: []
+npf_candidates: []
+vtx_features: []
+
+n_cpf_candidates: 0
+n_npf_candidates: 0
+n_vtx_candidates: 0
+
+# Multi-class truth labels (one-hot encoded from process_group)
+
+truths:
+- "is_hplusc"
+- "is_higgsbkg"
+#- "is_higgs"
+- "is_tt"
+- "is_st"
+- "is_diboson"
+- "is_vjets"
+
+
+reference_flavour: "is_hplusc"
+
+# Reweighting mode: "histogram" (2D pT/eta ratio) or "class" (inverse-frequency)
+reweighting_mode: "class"
+
+data_precision: "float32"

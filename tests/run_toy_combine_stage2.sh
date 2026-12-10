@@ -11,7 +11,7 @@ CARDS=()
 for E in 2022preEE 2022postEE 2023preBPix 2023postBPix; do CARDS+=(--card "$E=$WORK/toy_cards/toy_A_seed11/$E/datacard.txt"); done
 python3 "$SRC/scripts/combine/run_expected_limits.py" --arm A --input_kind synthetic_toy "${CARDS[@]}" \
   --group y2022=2022preEE,2022postEE --group y2023=2023preBPix,2023postBPix \
-  --modes full,rate_only,stat_only --mass 125 --output "$WORK/limits_toy_A_seed11" > "$L/limits_toy_A_seed11.log" 2>&1
+  --modes full,rate_only,stat_only --output "$WORK/limits_toy_A_seed11" > "$L/limits_toy_A_seed11.log" 2>&1
 echo "limits_A_seed11 rc=$?"; tail -n 23 "$L/limits_toy_A_seed11.log"
 python3 "$SRC/scripts/combine/render_limits.py" --summary "$WORK/limits_toy_A_seed11/summary.json" \
   --summary "$WORK/limits_toy_B/summary.json" --groups 2022preEE,2022postEE,2023preBPix,2023postBPix,y2022,y2023,all \
