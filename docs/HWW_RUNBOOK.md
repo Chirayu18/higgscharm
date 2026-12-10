@@ -1,3 +1,5 @@
+> Current branch: [runtime setup and bundled files](HWW_RUNTIME_SETUP.md). The six calibration files and historical models are now bundled. Earlier source-publication asset-restoration sections below describe the historical omission boundary. Use TRAIN/RUN, not the removed `legacy_slim` mode.
+
 # HWW runbook — source inspection, 24 November 2026
 
 This guide accompanies the existing HWW source, not a new processing campaign.

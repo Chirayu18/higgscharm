@@ -13,7 +13,8 @@ from analysis.models.registry import FoldModels, resolve_model
 from analysis.features.hww import FEATURES
 
 WORKFLOW = 'hww_legacy_slim_ab'
-OLD_A = Path('/afs/cern.ch/user/c/cgupta/bhive_prod_20261112_sol/A/registered_20261113/meta.yaml')
+OLD_A = (Path(__file__).resolve().parents[1] /
+         'analysis/data/models/bhive_prod_20261112_sol/A/registered_20261113/meta.yaml')
 CLASSES = ['hplusc', 'higgsbkg', 'tt', 'st', 'diboson', 'vjets']
 
 
@@ -67,6 +68,17 @@ class StaleModel(unittest.TestCase):
         scores = m.score(X, np.arange(10))
         self.assertEqual(scores.shape, (10, 6))
         np.testing.assert_allclose(scores.sum(1), 1, atol=1e-4)
+
+    def test_both_bundled_arms_resolve_and_score(self):
+        for arm in 'AB':
+            path, stale = resolve_model(WORKFLOW, arm)
+            self.assertTrue(path.is_file())
+            self.assertIn('retrain', stale)
+            model = FoldModels(path, 'current-features', 'current-selection', CLASSES,
+                               year='2022postEE', slim_arm=arm, stale=stale)
+            scores = model.score(np.zeros((10, len(FEATURES)), dtype=np.float32), np.arange(10))
+            self.assertEqual(scores.shape, (10, 6))
+            np.testing.assert_allclose(scores.sum(axis=1), 1, atol=1e-4)
 
     def test_stale_still_enforces_inputs_classes_and_checksums(self):
         meta = yaml.safe_load(OLD_A.read_text())
