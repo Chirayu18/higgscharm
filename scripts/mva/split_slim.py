@@ -8,6 +8,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import numpy as np
 import pyarrow as pa
+import pyarrow.parquet as pq
 from analysis.features.hww import signature, selection_signature
 from analysis.filesets.utils import get_dataset_config
 from analysis.processing_checks import check_dataset_coverage, sample_kind
@@ -17,7 +18,89 @@ from analysis.stitching.hplusc_routeb import RouteBConfig
 from analysis.stitching.routeb_io import sink_scale_factors
 from analysis.workflows.config import WorkflowConfigBuilder
 from scripts.combine.build_cards_from_templates import load_lumi, negrw_identity
-from scripts.mva.split_folds import check_label_order, load_year_exclusions, write_split
+from scripts.mva.split_folds import ROLES, VALIDATION, check_label_order, load_year_exclusions, write_split
+
+
+
+MIXED_ROWS_PER_SHARD = 100_000
+MIX_SEED = 20261211
+
+
+def write_split_mixed(tables, metadata, inputs, output, k, rows_per_shard=MIXED_ROWS_PER_SHARD, seed=MIX_SEED):
+    """Like split_folds.write_split, but each fold's shards are a seeded random mixture of all samples.
+
+    b-hive's DatasetConstructor shuffles only the order of its input files and then packs their rows
+    sequentially into small LZ4 chunks; per-sample shards therefore gave ~98% single-class chunks and
+    near single-class training batches, which BatchNorm in training mode can exploit (2026-12-10/11 study:
+    train loss collapsed, held-out separation degraded, best epoch 0-1). The events, weights, folds and
+    labels are unchanged; only which file and position a row sits in differs."""
+    output = Path(output)
+    if output.exists():
+        raise FileExistsError(f'Refusing to overwrite split directory: {output}')
+    if not metadata or len(set(metadata)) != 1 or any(x is None for x in metadata[0]):
+        raise ValueError('Inputs have missing or inconsistent feature/selection metadata')
+    common = set.intersection(*(set(t.column_names) for _, t in tables))
+    for needed in ('fold', 'label', 'event', 'sample', 'weight'):
+        if needed not in common:
+            raise ValueError(f'Column {needed} missing from some supervised inputs')
+    columns = [c for c in tables[0][1].column_names if c in common]
+    md = {b'features_hash': metadata[0][0], b'selection_hash': metadata[0][1], b'folds': metadata[0][2],
+          b'shard_layout': b'mixed_shuffled'}
+    output.mkdir(parents=True)
+    lists = {i: {s: [] for s in ROLES} for i in range(k)}
+    counts = {i: {s: 0 for s in ROLES} for i in range(k)}
+    rng = np.random.default_rng(seed)
+    n_shard = 0
+    for f in range(k):
+        parts = []
+        for _, table in tables:
+            mask = (table['fold'].to_numpy() == f) & (table['label'].to_numpy() >= 0)
+            if mask.any():
+                parts.append(table.select(columns).replace_schema_metadata(None).filter(pa.array(mask)))
+        if not parts:
+            continue
+        fold_table = pa.concat_tables(parts, promote_options='default')
+        fold_table = fold_table.take(pa.array(rng.permutation(fold_table.num_rows)))
+        for start in range(0, fold_table.num_rows, rows_per_shard):
+            chunk = fold_table.slice(start, rows_per_shard)
+            dest = output / f'shard_{n_shard:06d}_fold_{f}.parquet'
+            n_shard += 1
+            pq.write_table(chunk.replace_schema_metadata(md), dest)
+            for heldout in range(k):
+                role = 'test' if f == heldout else 'train'
+                lists[heldout][role].append(str(dest.resolve()))
+                counts[heldout][role] += chunk.num_rows
+    for f, roles in lists.items():
+        if not roles['train'] or not roles['test']:
+            raise ValueError(f'Model {f} has an empty train or test list')
+        d = output / f'model_{f}'; d.mkdir()
+        for role, paths in roles.items():
+            # b-hive stops reading a filelist at the first empty line: no blank lines.
+            (d / (role + '.txt')).write_text('\n'.join(paths) + '\n')
+    info = {'schema_version': 2, 'folds': k, 'fold_field': 'event',
+            'features_hash': metadata[0][0].decode(),
+            'selection_hash': metadata[0][1].decode(),
+            'inputs': [{'path': str(Path(x).resolve()), 'sha256': hashlib.sha256(Path(x).read_bytes()).hexdigest()}
+                       for x in sorted(set(map(str, inputs)))],
+            'validation': VALIDATION,
+            'shard_layout': {'mode': 'mixed_shuffled', 'rows_per_shard': rows_per_shard, 'seed': seed,
+                             'columns': columns, 'n_shards': n_shard},
+            'weight_column': {'name': 'weight',
+                              'definition': 'weight_nominal*lumi*xsec/sumw(all TRAIN chunks, pre-selection)',
+                              'consumed_by_bhive_2dcats': False,
+                              'note': 'HPlusCHToWW_2dcats uses reweighting_mode=class from unweighted class counts'},
+            'models': {i: {'test_fold': i, 'excluded_fold': i,
+                           'train_folds': [x for x in range(k) if x != i],
+                           'rows': counts[i],
+                           'train_list': f'model_{i}/train.txt', 'test_list': f'model_{i}/test.txt'}
+                       for i in range(k)}}
+    info['filelist_sha256'] = hashlib.sha256(json.dumps(info['inputs'], sort_keys=True).encode()).hexdigest()
+    for i in range(k):
+        for role in ROLES:
+            info['models'][i][role + '_list_sha256'] = hashlib.sha256(
+                (output / f'model_{i}' / f'{role}.txt').read_bytes()).hexdigest()
+    (output / 'split_manifest.json').write_text(json.dumps(info, indent=2) + '\n')
+    return info
 
 
 def physics_scales(source, routeb, arm, lumi):
@@ -91,7 +174,7 @@ def prepare_split(sources, cfg, routeb, arm, output, k=5, luminosities=None, alt
         raise ValueError('Slim sources disagree on features/selection/negrw/stitching/folds')
     first = tables[0][1].schema.metadata
     metadata = [(first[b'features_hash'], first[b'selection_hash'], first[b'folds'])]
-    info = write_split(tables, metadata, paths, output, k)
+    info = write_split_mixed(tables, metadata, paths, output, k)
     first = sources[0]
     info.update(source_mode='train', legacy_slim_schema_version=3, signal_arm=arm,
                 eras=sorted(s.year for s in sources), negrw_policy='already applied; no rescoring',
