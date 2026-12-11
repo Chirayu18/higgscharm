@@ -113,16 +113,19 @@ def parse_arguments():
     parser.add_argument("--blind", action="store_true", help="Blind data")
     parser.add_argument(
         "--mode",
-        choices=["train", "run"],
+        choices=["train", "run", "legacy"],
         default=None,
         help="train: check every job and merge the slim trees per sample/shift; "
-             "run: check every job and merge the RUN template outputs",
+             "run: check every job and merge the RUN template outputs; "
+             "legacy: postprocess/plot the legacy outputs in <root>/outputs/<workflow>__legacy[_<arm>]/<year> "
+             "(unset: the historical <cwd>/outputs/<workflow>/<year>)",
     )
     parser.add_argument("--arm", choices=["A", "B"], default=None,
-                        help="--mode run on an inclusive A/B workflow: the signal arm of the jobs")
+                        help="--mode run/legacy on an inclusive A/B workflow: the signal arm of the jobs")
     parser.add_argument("--jobs_dir", default="condor", help="prepared job directory (default: ./condor)")
     parser.add_argument("--output_root", default=None,
-                        help="TRAIN/RUN: require all prepared jobs to write below this campaign root")
+                        help="TRAIN/RUN: require all prepared jobs to write below this campaign root; "
+                             "legacy: the --output_root the jobs were prepared with (default: <cwd>)")
     parser.add_argument("--folds", type=int, default=5)
     parser.add_argument("--exclusions", default=None,
                         help="YAML {sample: reason} of MC samples knowingly left out of coverage")
@@ -134,6 +137,7 @@ def parse_arguments():
 
 
 def check_output_dir(workflow: str, year: str) -> Path:
+    # `workflow` is the output directory name (<workflow>__legacy[_<arm>] in legacy mode)
     """
     Verify that the output directory exists for the given workflow and year.
     - For years 2022 and 2023, both pre/post sub-year directories must exist
@@ -209,7 +213,20 @@ def plot_variable(variable: str, group_by, histogram_config) -> bool:
 if __name__ == "__main__":
     args = parse_arguments()
 
-    if args.mode is not None:
+    # output directory name: the workflow, or <workflow>__legacy[_<arm>] for --mode legacy
+    out_name = args.workflow
+    if args.mode == "legacy":
+        from analysis.processing_modes import check_arm
+        from analysis.utils.output_dir_maker import output_workflow_name
+        from analysis.postprocess.utils import set_legacy_routeb
+        check_arm(args.workflow, args.arm, "legacy")
+        out_name = output_workflow_name(args.workflow, "legacy", args.arm)
+        if args.output_root:
+            OUTPUT_DIR = Path(args.output_root) / "outputs"
+        # Route B samples are normalised from the stitch/sumw records of the legacy jobs
+        set_legacy_routeb(args.workflow, args.arm)
+
+    if args.mode in ("train", "run"):
         logging.basicConfig(level=logging.INFO, format="%(message)s")
         from analysis.postprocess.modes import merge_train, merge_run
         if args.mode == "train":
@@ -226,7 +243,7 @@ if __name__ == "__main__":
     except json.JSONDecodeError:
         group_by = args.group_by
 
-    output_dir = check_output_dir(args.workflow, args.year)
+    output_dir = check_output_dir(out_name, args.year)
     clear_output_directory(output_dir, "txt")
     setup_logger(output_dir)
 
@@ -372,7 +389,7 @@ if __name__ == "__main__":
         if args.postprocess:
             print_header(f"Running postprocess for {args.year}")
             # load and accumulate processed histograms
-            processed_histograms = load_year_histograms(args.workflow, args.year)
+            processed_histograms = load_year_histograms(out_name, args.year)
             save(
                 processed_histograms,
                 f"{output_dir}/{args.year}_processed_histograms.coffea",
@@ -380,14 +397,14 @@ if __name__ == "__main__":
             identifier = "EE" if args.year == "2022" else "BPix"
             for category in categories:
                 logging.info(f"category: {category}")
-                category_dir = OUTPUT_DIR / args.workflow / args.year / category
+                category_dir = OUTPUT_DIR / out_name / args.year / category
                 if not category_dir.exists():
                     category_dir.mkdir(parents=True, exist_ok=True)
                 if args.workflow in ["ztoee", "ztomumu"]:
                     # load and combine results tables
                     results_pre = pd.read_csv(
                         OUTPUT_DIR
-                        / args.workflow
+                        / out_name
                         / f"{args.year}pre{identifier}"
                         / category
                         / f"results_{category}.csv",
@@ -395,7 +412,7 @@ if __name__ == "__main__":
                     )
                     results_post = pd.read_csv(
                         OUTPUT_DIR
-                        / args.workflow
+                        / out_name
                         / f"{args.year}post{identifier}"
                         / category
                         / f"results_{category}.csv",
@@ -425,7 +442,7 @@ if __name__ == "__main__":
                     print_header(f"Cutflow")
                     cutflow_pre = pd.read_csv(
                         OUTPUT_DIR
-                        / args.workflow
+                        / out_name
                         / f"{args.year}pre{identifier}"
                         / category
                         / f"cutflow_{category}.csv",
@@ -433,7 +450,7 @@ if __name__ == "__main__":
                     )
                     cutflow_post = pd.read_csv(
                         OUTPUT_DIR
-                        / args.workflow
+                        / out_name
                         / f"{args.year}post{identifier}"
                         / category
                         / f"cutflow_{category}.csv",

@@ -77,15 +77,16 @@ def parse_args():
     )
     parser.add_argument(
         "--mode",
-        choices=["train", "run"],
+        choices=["train", "run", "legacy"],
         required=True,
-        help="processing mode of the prepared jobs (<workflow>__train or <workflow>__run[_<arm>])",
+        help="processing mode of the prepared jobs (<workflow>__train, <workflow>__run[_<arm>] "
+             "or <workflow>__legacy[_<arm>])",
     )
     parser.add_argument(
         "--arm",
         choices=["A", "B"],
         default=None,
-        help="RUN jobs of an inclusive A/B workflow: the signal arm they were prepared for",
+        help="RUN/legacy jobs of an inclusive A/B workflow: the signal arm they were prepared for",
     )
     parser.add_argument(
         "--output_root",
@@ -500,7 +501,7 @@ def main():
 
     if args.reset:
         # --reset deleted job artifacts and reran runner.py without mode/model options.
-        raise SystemExit("--reset is not supported; prepare train/run jobs explicitly with runner.py")
+        raise SystemExit("--reset is not supported; prepare train/run/legacy jobs explicitly with runner.py")
     job_workflow = output_workflow_name(args.workflow, args.mode, args.arm)
 
     # Optional full reset

@@ -40,8 +40,10 @@ class BaseProcessor(processor.ProcessorABC):
         model_manifest: str = None,
         allow_diagnostic_model: bool = False,
         arm: str = None,
+        nominal_only: bool = False,
     ):
         self.mode, self.folds, self.arm = mode, folds, arm
+        self.nominal_only = nominal_only
         self.year = year
         self.workflow = workflow
         self.output_format = output_format
@@ -52,9 +54,20 @@ class BaseProcessor(processor.ProcessorABC):
         from analysis.processing_modes import validate
         from analysis.features.hww import signature, selection_signature
         self._models = validate(self.workflow_config, mode, folds, model_manifest, allow_diagnostic_model,
-                                year=year, arm=arm, workflow=workflow)
-        self._feature_hash = signature(self.workflow_config)
-        self._selection_hash = selection_signature(self.workflow_config)
+                                year=year, arm=arm, workflow=workflow,
+                                output_format=output_format if mode == "legacy" else None,
+                                nominal_only=nominal_only)
+        if mode == "legacy":
+            # legacy needs no MVA block; record the hashes only where they are defined
+            has_mva = self.workflow_config.mva is not None and self.workflow_config.combine is not None
+            self._feature_hash = signature(self.workflow_config) if has_mva else None
+            self._selection_hash = selection_signature(self.workflow_config) if has_mva else None
+            # legacy output directory and parquet subdir: <workflow>__legacy[_<arm>]
+            from analysis.utils.output_dir_maker import output_workflow_name
+            self._legacy_name = output_workflow_name(workflow, "legacy", arm)
+        else:
+            self._feature_hash = signature(self.workflow_config)
+            self._selection_hash = selection_signature(self.workflow_config)
         self.histogram_config = self.workflow_config.histogram_config
         # Route B H+c 3FS/4FS stitching (2026-11-12, from proposal HTOWW-ROUTEB-SOL-20261105). None unless the
         # workflow YAML has a `stitching: hplusc_routeb:` block, so every other workflow (Run A) is untouched.
@@ -70,7 +83,8 @@ class BaseProcessor(processor.ProcessorABC):
         # Alternative samples (combine.alternative_samples, e.g. tt hDamp) replace a nominal
         # sample in one nuisance's templates only: nominal tree, no object shifts or weight variations.
         from scripts.combine.alternative_templates import alternative_sample_names
-        self._alternatives = alternative_sample_names(self.workflow_config.combine)
+        self._alternatives = (alternative_sample_names(self.workflow_config.combine)
+                              if self.workflow_config.combine is not None else set())
         # lazily-loaded neg-weight reweighting ensemble (see _score_negrw)
         self._negrw_bundle = None
         # sha256 of the negrw model bytes RUN actually scored with (_negrw_model_identity)
@@ -100,6 +114,16 @@ class BaseProcessor(processor.ProcessorABC):
                         # A: all central 4FS, no 3FS (same rows as slim_ab.arm_mask)
                         stitch_keep = np.full(len(events), scheme == "4FS", dtype=bool)
                     # B: keep the Route B complementary GEN split (stitch_keep as computed)
+                if self.mode == "legacy":
+                    # one record per chunk next to sumw_records: the legacy postprocess derives
+                    # the Route B scale (L X c_s / F_s) from these, for coffea and parquet alike
+                    routeb_io.write_record(stitch_payload, self._legacy_name, self.year, self.output_location)
+        if self.mode == "legacy" and self.is_mc:
+            # Full generator sumw of the chunk BEFORE any stitch mask, veto or selection, so the
+            # normalisation is right for zero-selection chunks too. Written for coffea as well:
+            # the postprocess normalises MC from sumw_records only.
+            from analysis.utils.parquet_writer import dump_chunk_sumw
+            dump_chunk_sumw(events_full, self._legacy_name, self.year, self.output_location)
         if stitch_keep is not None:
             events = events[stitch_keep]
         # Every chunk falls through, even with no kept event, so the per-shift
@@ -112,7 +136,7 @@ class BaseProcessor(processor.ProcessorABC):
             year=self.year,
             corrections_config=self.workflow_config.corrections_config,
         )
-        if sample in self._alternatives:
+        if sample in self._alternatives or (self.mode == "legacy" and self.nominal_only):
             shifts = [(c, sh) for c, sh in shifts if sh is None]
         output = processor.accumulate(
             self.process_shift(update(vetoed_events, collections), shift)
@@ -150,8 +174,11 @@ class BaseProcessor(processor.ProcessorABC):
             output["provenance"]["model_manifest_hash"] = {self._models.manifest_hash}
             if self._models.stale:
                 output["provenance"]["stale_model"] = {self._models.stale}
-        if self.mode == "run" and self.arm is not None:
+        if self.mode in ("run", "legacy") and self.arm is not None:
             output["provenance"]["signal_arm"] = {self.arm}
+        if self.mode == "legacy":
+            output["provenance"]["output_format"] = {self.output_format}
+            output["provenance"]["nominal_only"] = {bool(self.nominal_only)}
         # G2 (2026-11-12): identity of the negrw model actually consumed ("disabled" without a negrw
         # block). Recorded on every chunk, vjets or not, so a merge can refuse mixed models.
         output["provenance"]["negrw_model_sha256"] = {self._negrw_model_identity()}
@@ -270,14 +297,60 @@ class BaseProcessor(processor.ProcessorABC):
                 # region, so no hold-out is needed. See analysis/processors/negrw.py.
                 negrw_cfg = self.workflow_config.negrw
                 # RUN scores g here and folds it into the templates; TRAIN applies it to the stored weights.
-                if self.mode == "run" and negrw_cfg and _dataset_matches(dataset, negrw_cfg.get("datasets")):
+                # legacy stores g (weight_negrw, weight_negrw_std) as diagnostic parquet columns only; its
+                # weights and histograms stay un-reweighted, like the RUN control histograms.
+                if (self.mode == "run" or (self.mode == "legacy" and self.is_mc)) and negrw_cfg \
+                        and _dataset_matches(dataset, negrw_cfg.get("datasets")):
                     g_central, g_std = self._score_negrw(negrw_cfg, variables_map)
                     variables_map["weight_negrw"] = g_central
                     variables_map["weight_negrw_std"] = g_std
 
-                self._mode_sink(output, pruned_ev, weights_container, variables_map, category, shift)
+                if self.mode == "legacy":
+                    self._legacy_sink(output, events, pruned_ev, weights_container, variables_map,
+                                      category, shift)
+                else:
+                    self._mode_sink(output, pruned_ev, weights_container, variables_map, category, shift)
 
+        if self.mode == "legacy" and self.output_format == "coffea":
+            output["histograms"] = output.get("histograms") or deepcopy(self.histograms)
         return output
+
+    def _legacy_sink(self, output, events, pruned, weights, variables, category, shift):
+        """legacy: every histogram_config variable of one category.
+
+        coffea: fill the workflow histograms (nominal + every weight variation on the
+        nominal pass; the shift name as variation on object-shift passes).
+        parquet: one shard per chunk/category[/shift] with the variables, event ids,
+        weight_nominal, every partial weight and every Up/Down weight variation
+        (analysis.utils.dump_parquet), under <workflow>__legacy[_<arm>]/<year>/<dataset>.
+        """
+        from analysis.histograms import fill_histograms
+        from analysis.utils import dump_parquet
+        nominal = np.asarray(weights.weight(), dtype=np.float64)
+        if not np.all(np.isfinite(nominal)):
+            raise ValueError(f"{events.metadata['dataset']}: nonfinite nominal weight in legacy mode")
+        if shift is None:
+            from analysis.filesets.utils import get_dataset_config
+            from analysis.sinks.hww import dataset_info
+            sample, _ = dataset_info(events.metadata["dataset"], get_dataset_config(self.year))
+            entry = output.setdefault("samples", {}).setdefault(sample, {})
+            counts = entry.setdefault("selected_events_by_category", {})
+            counts[category] = counts.get(category, 0) + len(pruned)
+            if category == next(iter(self.workflow_config.event_selection["categories"])):
+                # selected_events: the first (preselection) category, as for TRAIN/RUN
+                entry["selected_events"] = len(pruned)
+        if self.output_format == "coffea":
+            histograms = output.setdefault("histograms", deepcopy(self.histograms))
+            fill_histograms(histogram_config=self.histogram_config, weights_container=weights,
+                            variables_map=variables, histograms=histograms, category=category,
+                            is_mc=self.is_mc, shift=shift, flow=True)
+        else:
+            variables = dict(variables)
+            variables["run"] = pruned.run
+            variables["luminosityBlock"] = pruned.luminosityBlock
+            dump_parquet(events=events, weights_container=weights, variables_map=variables,
+                         workflow=self._legacy_name, year=self.year, category=category,
+                         output_location=self.output_location, shift=shift)
 
     def _mode_sink(self, output, events, weights, variables, category, shift):
         from analysis.features.hww import compute, matrix, event_folds

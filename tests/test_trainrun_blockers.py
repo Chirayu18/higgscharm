@@ -423,7 +423,9 @@ class TestCondorPreparation(unittest.TestCase):
         with self.assertRaises(ValueError):
             parquet_output_location(ns(output_root='/eos/cms/store/group/X', output_root_url=None))
         with self.assertRaises(ValueError):
-            output_workflow_name('wf', 'legacy')
+            output_workflow_name('wf', 'bogus')
+        # legacy was restored 2026-12-11 (tests/test_legacy_mode.py)
+        self.assertEqual(output_workflow_name('wf', 'legacy', 'B'), 'wf__legacy_B')
         self.assertEqual(output_workflow_name('wf', 'train'), 'wf__train')
         self.assertEqual(output_workflow_name('wf', 'run', 'A'), 'wf__run_A')
         self.assertEqual(output_workflow_name('wf', 'run'), 'wf__run')

@@ -89,8 +89,11 @@ if __name__ == "__main__":
     from analysis.workflows.config import WorkflowConfigBuilder
     validate(WorkflowConfigBuilder(args.workflow).build_workflow_config(), args.mode, args.folds,
              args.model_manifest, args.allow_diagnostic_model, year=args.year, arm=args.arm,
-             workflow=args.workflow, root=getattr(args, "output_root", None))
-    args.output_format = "parquet" if args.mode == "train" else "coffea"
+             workflow=args.workflow, root=getattr(args, "output_root", None),
+             output_format=args.output_format if args.mode == "legacy" else None,
+             nominal_only=args.nominal_only)
+    if args.mode != "legacy":
+        args.output_format = "parquet" if args.mode == "train" else "coffea"
     if args.mode == "run" and args.allow_diagnostic_model and getattr(args, "submit", False):
         parser.error("Diagnostic models are local-test only; cannot submit them")
 
@@ -125,6 +128,7 @@ if __name__ == "__main__":
             output_location=output_location,
             mode=args.mode, folds=args.folds, model_manifest=args.model_manifest,
             allow_diagnostic_model=args.allow_diagnostic_model, arm=args.arm,
+            nominal_only=args.nominal_only,
         ),
         executor=processor.futures_executor,
         # workers=2 (was 4): each worker holds a NanoAOD chunk in RAM; 4 pushed peak
