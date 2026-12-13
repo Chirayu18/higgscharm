@@ -1,6 +1,9 @@
-#!/usr/bin/env python3
-"""Held-out scoring of complete schema-3 slim trees into RUN-format templates/cards.
+"""Templates and cards from train-mode slim trees (library for scripts/mva/run_inference.py
+and scripts/combine/make_combine_inputs.py; formerly the score_slim.py command).
 
+Held-out fold scores (computed here, or read back from run_inference.py output)
+fill RUN-format templates for nominal, every weight variation and every object
+shift; write_cards turns them, or merged RUN outputs, into the Combine inputs.
 Already-applied negrw weights are never rescored or multiplied again. No jobs,
 training or Combine execution; data_obs remains background-only Asimov.
 """
@@ -63,7 +66,7 @@ def check_model_binding(models, arm, source, nominal_routeb_provenance=None, inp
         raise ValueError('Scoring fold count differs from slim inputs')
     if models.meta.get('diagnostic_only', False):
         return True
-    if td.get('source_mode') != 'legacy_slim' or td.get('legacy_slim_schema_version') != 3:
+    if td.get('source_mode') not in ('train', 'legacy_slim') or td.get('legacy_slim_schema_version') != 3:
         raise ValueError('Production slim scoring needs a model trained from schema-3 legacy-slim folds')
     if source.year not in td.get('split_eras', []) or sorted(td.get('split_eras', [])) != sorted(td.get('eras', [])):
         raise ValueError(f'Model split eras {td.get("split_eras")} do not cover {source.year}')
@@ -79,9 +82,18 @@ def check_model_binding(models, arm, source, nominal_routeb_provenance=None, inp
     return False
 
 
-def score_slim(source, cfg, routeb, arm, models, nominal_routeb_provenance=None, input_manifest_sha256=None):
-    """cfg must already be arm_config(cfg, arm)."""
-    diagnostic = check_model_binding(models, arm, source, nominal_routeb_provenance, input_manifest_sha256)
+def score_slim(source, cfg, routeb, arm, models, nominal_routeb_provenance=None, input_manifest_sha256=None,
+               scorer=None):
+    """cfg must already be arm_config(cfg, arm).
+
+    scorer(table, md) -> (n, n_classes) scores; default: score with `models` here.
+    A model flagged stale (workflow YAML) skips the training-provenance binding."""
+    stale = getattr(models, 'stale', None)
+    diagnostic = (bool(models.meta.get('diagnostic_only', False)) if stale else
+                  check_model_binding(models, arm, source, nominal_routeb_provenance, input_manifest_sha256))
+    if scorer is None:
+        def scorer(table, md):
+            return models.score(matrix({k: table[k].to_numpy() for k in FEATURES}), table['event'].to_numpy())
     output = deepcopy(source.output)
     selected, scored = Counter(), 0
     category = next(iter(cfg.event_selection['categories']))
@@ -97,7 +109,7 @@ def score_slim(source, cfg, routeb, arm, models, nominal_routeb_provenance=None,
         if shift == 'nominal':
             weights.update({v: table['weight_' + v].to_numpy() for v in json.loads(md['weight_variations'])
                             if arm == 'A' or v not in (FS_SHAPE+'Up', FS_SHAPE+'Down')})
-        scores = models.score(matrix({k: table[k].to_numpy() for k in FEATURES}), table['event'].to_numpy())
+        scores = scorer(table, md)
         records = make_templates(scores, cfg.combine['classes'], cfg.combine['channels'],
                     cfg.combine['binning']['edges'], weights, nominal_weight=table['weight_nominal'].to_numpy(),
                     layout=channel_layout(cfg.combine))
@@ -132,7 +144,9 @@ def score_slim(source, cfg, routeb, arm, models, nominal_routeb_provenance=None,
         features_hash={source.feature_hash}, selection_hash={source.selection_hash}, folds={source.folds},
         model_manifest_hash={models.manifest_hash}, negrw_model_sha256={source.negrw_hash},
         signal_arm={arm}, diagnostic_model={diagnostic},
-        source_mode={'legacy_slim'}, legacy_slim_schema_version={3}, negrw_policy={'applied_to_weights'})
+        source_mode={'train'}, legacy_slim_schema_version={3}, negrw_policy={'applied_to_weights'})
+    if stale:
+        output['provenance']['stale_model'] = {stale}
     if source.routeb_provenance is not None:
         output['provenance']['routeb_stitching'] = {source.routeb_provenance}
     return output, dict(markers=source.marker_count, parquets=len(source.paths), scored_rows=scored,
@@ -189,75 +203,3 @@ def write_cards(output, cfg, routeb, arm, year, dest, policy, not_applicable=Non
                 raise ValueError('Nonfinite saved template: ' + name)
     (dest/'template_policy.json').write_text(json.dumps(policy, indent=2, sort_keys=True)+'\n')
     return card
-
-
-def main():
-    p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('-w', '--workflow', required=True)
-    p.add_argument('-y', '--year', required=True)
-    p.add_argument('--input_manifest', required=True)
-    p.add_argument('--model_manifest', required=True)
-    p.add_argument('--arm', choices=['A', 'B'], required=True)
-    p.add_argument('--output', required=True, help='new directory; scored.coffea plus optional cards/')
-    p.add_argument('--folds', type=int, default=5)
-    p.add_argument('--score_only', action='store_true', help='use for separate alternative-sample workflows')
-    p.add_argument('--allow_diagnostic_model', action='store_true', help='isolated software checks only')
-    p.add_argument('--card_policy')
-    p.add_argument('--alternative_inputs', nargs='+', help='separate scored RUN-format hDamp outputs')
-    p.add_argument('--not_applicable')
-    p.add_argument('--exclusions')
-    p.add_argument('--fileset_json')
-    p.add_argument('--nominal_workflow', help='for alternative-only workflows: the A/B workflow of the model')
-    a = p.parse_args()
-    dest = Path(a.output)
-    if dest.exists():
-        raise FileExistsError('Refusing to overwrite output: ' + str(dest))
-    cfg = load_card_policy(WorkflowConfigBuilder(a.workflow).build_workflow_config(), a.card_policy)
-    routeb = RouteBConfig.from_workflow(a.workflow)
-    nominal_routeb = None
-    if routeb is None:
-        # Dedicated alternative workflow (no signal samples): score only, bound to
-        # the stitching provenance of the nominal workflow the model was trained on.
-        if not (a.score_only and a.nominal_workflow):
-            p.error('Workflows without an A/B stitching block need --score_only --nominal_workflow')
-        nominal_routeb = _routeb_provenance(a.nominal_workflow)
-    elif not routeb.defer_selection:
-        p.error('Use inclusive schema-3 A/B workflows')
-    if a.allow_diagnostic_model and not str(dest.resolve()).startswith('/tmp/'):
-        p.error('--allow_diagnostic_model writes only under /tmp (isolated software checks)')
-    cfg = arm_config(cfg, a.arm)
-    models = FoldModels(a.model_manifest, signature(cfg), selection_signature(cfg),
-                        cfg.combine['classes'], a.folds, a.allow_diagnostic_model, year=a.year, slim_arm=a.arm)
-    raw = Path(a.input_manifest).read_bytes()
-    source = SlimInputs(json.loads(raw), a.workflow, a.year, cfg, get_dataset_config(a.year),
-                         signature(cfg), selection_signature(cfg), negrw_identity(cfg),
-                         _routeb_provenance(a.workflow) if routeb is not None else None, a.folds)
-    mc = {s for s in source.output['samples'] if sample_kind(s, source.datasets[s]) == 'mc'}
-    coverage = check_dataset_coverage(a.workflow, a.year, mc, source.output['execution_checks']['files'],
-                                      load_exclusions(a.exclusions), a.fileset_json)
-    output, counts = score_slim(source, cfg, routeb, a.arm, models, nominal_routeb, hashlib.sha256(raw).hexdigest())
-    policy = dict(source_mode='legacy_slim', signal_arm=a.arm, coverage=coverage, counts=counts,
-                  input_manifest_sha256=hashlib.sha256(raw).hexdigest(), model_manifest_sha256=models.manifest_hash,
-                  negrw_model_sha256=source.negrw_hash, negrw_policy='already applied; selected-yield renormalization at template merge',
-                  diagnostic_model=bool(models.meta.get('diagnostic_only', False)),
-                  required_object_shifts=source.required_shifts)
-    alternative = None
-    from scripts.combine.alternative_templates import alternative_sample_names
-    if not a.score_only and bool(a.alternative_inputs) != bool(alternative_sample_names(cfg.combine)):
-        raise ValueError('Alternative configuration and --alternative_inputs must be supplied together')
-    if a.alternative_inputs:
-        alternative = merge_outputs(a.alternative_inputs)
-        policy['alternative_coverage'] = validate_slim_alternative(output, alternative, cfg, a.year, a.fileset_json)
-        policy['alternative_inputs'] = {str(Path(x).resolve()): hashlib.sha256(Path(x).read_bytes()).hexdigest()
-                                        for x in a.alternative_inputs}
-    na = yaml.safe_load(Path(a.not_applicable).read_text()) if a.not_applicable else {}
-    dest.mkdir(parents=True)
-    save(output, str(dest/'scored.coffea'))
-    (dest/'scoring_policy.json').write_text(json.dumps(policy, indent=2, sort_keys=True)+'\n')
-    if not a.score_only:
-        print(write_cards(output, cfg, routeb, a.arm, a.year, dest/'cards', policy, na, alternative))
-    else:
-        print(dest/'scored.coffea')
-
-
-if __name__ == '__main__':main()

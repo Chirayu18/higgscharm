@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compare the two OFFLINE signal arms (A all-4FS, B 4FS GEN0 + 3FS GEN>=1) of one era.
 
-Inputs are two score_slim.py output directories (scored.coffea, scoring_policy.json,
+Inputs are two make_combine_inputs.py card directories (scored.coffea, scoring_policy.json,
 cards/templates.root, cards/template_policy.json). Read-only. Produces:
   * per-process, per-channel nominal yields and MC-stat errors read from each
     arm's written templates.root (the card inputs, after the approved floor and
@@ -36,7 +36,7 @@ from slim_common import new_dir, output_manifest, sha256, write_json, cernbox
 def read_arm(directory, arm, era):
     directory = Path(directory)
     policy = json.loads((directory / 'scoring_policy.json').read_text())
-    if policy.get('signal_arm') != arm or policy.get('source_mode') != 'legacy_slim':
+    if policy.get('signal_arm') != arm or policy.get('source_mode') not in ('train', 'legacy_slim'):
         raise ValueError(f'{directory}: scoring_policy signal_arm {policy.get("signal_arm")} != {arm}')
     from coffea.util import load
     scored = load(str(directory / 'scored.coffea'))

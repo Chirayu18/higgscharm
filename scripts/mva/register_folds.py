@@ -88,9 +88,9 @@ def check_export_record(validation, models, bhive_sha, split, production):
 
 def slim_training_data(split, workflow, eras):
     """Bind a legacy-slim model to its signal arm, exact eras and input provenance."""
-    if (split.get('source_mode') != 'legacy_slim' or split.get('legacy_slim_schema_version') != 3
+    if (split.get('source_mode') not in ('train', 'legacy_slim') or split.get('legacy_slim_schema_version') != 3
             or split.get('signal_arm') not in ('A', 'B')):
-        raise ValueError('Slim split needs source_mode legacy_slim, schema 3 and signal arm A or B')
+        raise ValueError('Slim split needs source_mode train, schema 3 and signal arm A or B')
     if split.get('workflow') != workflow:
         raise ValueError(f'Split workflow {split.get("workflow")} differs from {workflow}')
     if sorted(eras) != sorted(split.get('eras', [])) or len(set(eras)) != len(eras):
@@ -98,7 +98,7 @@ def slim_training_data(split, workflow, eras):
     prov = split.get('slim_provenance') or {}
     if not split.get('input_manifest_sha256') or not prov.get('routeb_stitching') or not prov.get('negrw_model_sha256'):
         raise ValueError('Slim split lacks its input manifest/stitching/negrw provenance')
-    return dict(source_mode='legacy_slim', legacy_slim_schema_version=3, signal_arm=split['signal_arm'],
+    return dict(source_mode='train', legacy_slim_schema_version=3, signal_arm=split['signal_arm'],
                 split_eras=sorted(split['eras']), slim_input_manifest_sha256=split['input_manifest_sha256'],
                 routeb_stitching=prov['routeb_stitching'], slim_negrw_model_sha256=prov['negrw_model_sha256'],
                 required_object_shifts=prov.get('required_object_shifts'))
@@ -140,7 +140,7 @@ def main():
     k=split['folds']
     from analysis.stitching.hplusc_routeb import RouteBConfig
     routeb=RouteBConfig.from_workflow(a.workflow)
-    if routeb is not None and routeb.defer_selection and split.get('source_mode')!='legacy_slim':
+    if routeb is not None and routeb.defer_selection and split.get('source_mode') not in ('train', 'legacy_slim'):
         raise ValueError('Inclusive A/B workflows train only from split_slim.py (explicit signal arm)')
     split_matches=(split['features_hash']==signature(cfg) and split['selection_hash']==selection_signature(cfg))
     if not split_matches and not a.diagnostic_only:
@@ -179,7 +179,7 @@ def main():
                                  split_schema=2,validation_owner=split['validation']['owner'],
                                  bhive_config_sha256=bhive_sha,**git),
               external_inputs=external_inputs(cfg))
-    if split.get('source_mode') == 'legacy_slim' or split.get('signal_arm') is not None:
+    if split.get('source_mode') in ('train', 'legacy_slim') or split.get('signal_arm') is not None:
         meta['training_data'].update(slim_training_data(split, a.workflow, a.eras))
         meta['training_data']['split_manifest_sha256']=hashlib.sha256(Path(a.split_manifest).read_bytes()).hexdigest()
     if a.diagnostic_only:
@@ -188,7 +188,7 @@ def main():
                                      split_matches_workflow=split_matches)
     path=output/'meta.yaml';path.write_text(yaml.safe_dump(meta,sort_keys=False))
     FoldModels(path,signature(cfg),selection_signature(cfg),classes,k,allow_diagnostic=bool(a.diagnostic_only),
-               slim_arm=meta['training_data'].get('signal_arm') if meta['training_data'].get('source_mode')=='legacy_slim' else None)
+               slim_arm=meta['training_data'].get('signal_arm') if meta['training_data'].get('source_mode') in ('train', 'legacy_slim') else None)
     print(path)
 
 

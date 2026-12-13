@@ -1,9 +1,13 @@
 from analysis.utils.path_handler import Paths
 
 
-def output_workflow_name(workflow, mode="legacy"):
-    """Directory name for a processing mode: legacy keeps the bare workflow name."""
-    return workflow if mode in (None, "legacy") else f"{workflow}__{mode}"
+def output_workflow_name(workflow, mode, arm=None):
+    """Output/job directory: <workflow>__train, <workflow>__run[_<arm>] or
+    <workflow>__legacy[_<arm>], so modes and arms never mix (run_postprocess.py
+    --mode legacy reads <root>/outputs/<workflow>__legacy[_<arm>]/<year>)."""
+    if mode not in ("train", "run", "legacy"):
+        raise ValueError(f"Unknown processing mode: {mode}")
+    return f"{workflow}__{mode}" + (f"_{arm}" if mode in ("run", "legacy") and arm else "")
 
 
 def make_output_directory(args, workflow_name=None) -> str:

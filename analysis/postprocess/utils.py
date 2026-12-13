@@ -243,6 +243,47 @@ def read_parquet_sumw(output_dir, sample, category):
     return total
 
 
+# run_postprocess.py --mode legacy on a Route B workflow sets (RouteBConfig, arm) here, so
+# get_lumi_weight normalises the H+c scheme samples from the stitch records (see
+# legacy_routeb_weights). None (default) leaves every other postprocess unchanged.
+LEGACY_ROUTEB = None
+
+
+def set_legacy_routeb(workflow, arm):
+    """Enable the Route B normalisation of legacy outputs for `workflow` (no-op without a stitching block)."""
+    global LEGACY_ROUTEB
+    from analysis.stitching.hplusc_routeb import RouteBConfig
+    cfg = RouteBConfig.from_workflow(workflow)
+    LEGACY_ROUTEB = (cfg, arm) if cfg is not None else None
+    return LEGACY_ROUTEB
+
+
+def legacy_routeb_weights(cfg, arm, year, output_dir, lumi_pb, dataset_config, glob=None):
+    """Per-sample normalisation of the Route B datasets in one legacy era directory.
+
+    Same events as the job kept (analysis/processors/base.py):
+      arm A (inclusive A/B): every 4FS event, no 3FS event -> 4FS scale L X / F_4FS, where
+            F_4FS is the full generator sumw (sumw_records) summed over all 4FS datasets of
+            the era (main + ext1 share it); 3FS datasets get 0.
+      arm B, or a non-deferred stitching workflow: the Route B GEN split -> L X c_s / F_s
+            from the stitch records (routeb_io.scale_factors, same algorithm as the cards).
+    Returns {dataset: weight} for the Route B datasets with outputs in output_dir.
+    """
+    from analysis.stitching import routeb_io
+    xsec = {(year, d): float(dataset_config[d]["xsec"]) for d in cfg.datasets if d in dataset_config}
+    if arm == "A" and cfg.defer_selection:
+        full = {d: routeb_io.read_sumw_records(str(output_dir), d, glob) for d in cfg.datasets
+                if d in dataset_config}
+        F4 = sum(v for d, v in full.items() if cfg.datasets[d] == "4FS")
+        xs = {xsec[(year, d)] for d in full if cfg.datasets[d] == "4FS" and full[d]}
+        if len(xs) != 1 or not F4:
+            raise RuntimeError(f"{year}: arm A needs 4FS sumw_records with one xsec; got F_4FS={F4}, xsec={sorted(xs)}")
+        X = xs.pop()
+        return {d: (lumi_pb * X / F4 if cfg.datasets[d] == "4FS" else 0.0) for d, v in full.items() if v}
+    scales, _ = routeb_io.scale_factors(cfg, {year: str(output_dir)}, {year: lumi_pb}, xsec, glob=glob)
+    return {d: v["scale"] for (era, d), v in scales.items()}
+
+
 def get_lumi_weight(year, sample, output_dir, categories):
     lumi_file = Path.cwd() / "analysis" / "postprocess" / "luminosity.yaml"
     with open(lumi_file, "r") as f:
@@ -252,6 +293,12 @@ def get_lumi_weight(year, sample, output_dir, categories):
     xsec = dataset_config[sample]["xsec"]
     weight = 1
     sumw = None
+    if LEGACY_ROUTEB is not None and LEGACY_ROUTEB[0].scheme_of(sample):
+        cfg, arm = LEGACY_ROUTEB
+        weights = legacy_routeb_weights(cfg, arm, year, output_dir, luminosities[year], dataset_config)
+        weight = weights.get(sample, 0.0)
+        logging.info(f"Route B ({cfg.datasets[sample]}, arm {arm}) weight: {weight}")
+        return weight
     if dataset_config[sample]["era"] in ["mc", "signal"]:
         # sumw from the parquet metadata (primary category), not the .coffea
         sumw = read_parquet_sumw(output_dir, sample, list(categories)[0])

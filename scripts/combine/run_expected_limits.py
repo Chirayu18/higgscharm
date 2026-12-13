@@ -24,11 +24,12 @@ quantile, observed entry, limit at rMax, a limit that changes by more than
 --stability_tol when rerun at rMax = 20 x q97.5, relative or missing shape path) it
 writes failure.json, prints the reason and exits 2; no summary is written.
 
-Example (per era + 2022/2023 + all, three modes):
-  python3 run_expected_limits.py --arm B --input_kind analysis \
-     --card 2022preEE=$S/B/2022preEE/cards/datacard.txt ... \
-     --group y2022=2022preEE,2022postEE --group y2023=2023preBPix,2023postBPix \
-     --modes full,rate_only,stat_only --mass 125 --output /eos/.../limits_B_v1
+Usual use: every era's cards of one arm found under the output root, all three modes,
+per era, per year (2022, 2023) and all eras combined:
+  python3 scripts/combine/run_expected_limits.py -w hww_legacy_slim_ab --arm A --input_root $ROOT [--from_run]
+  -> $ROOT/results_<arm>/ (results_run_<arm> with --from_run; _STALE if the cards are stale)
+Explicit cards instead: --card ERA=DATACARD (repeat) --output NEW_DIR [--group NAME=ERA,ERA].
+The Combine mass (-m) is only a label here (the cards have no mass dependence); it is 125.
 """
 from __future__ import annotations
 
@@ -66,7 +67,7 @@ def era_label(era):
     return era if era[0].isalpha() else 'y' + era
 
 
-def check_input_card(era, path, arm, input_kind, free_rate):
+def check_input_card(era, path, arm, input_kind, free_rate, allow_stale=False):
     path = Path(path).absolute()
     if not path.is_file():
         raise InferenceError(f'{era}: card missing {path}')
@@ -90,7 +91,9 @@ def check_input_card(era, path, arm, input_kind, free_rate):
         if p.is_file():
             pol = json.loads(p.read_text())
             rec[name] = dict(path=str(p), sha256=sha256(p), signal_arm=pol.get('signal_arm'),
-                             diagnostic_model=pol.get('diagnostic_model'))
+                             diagnostic_model=pol.get('diagnostic_model'), stale_model=pol.get('stale_model'))
+            if input_kind == 'analysis' and pol.get('stale_model') and not allow_stale:
+                raise InferenceError(f'{era}: {name} uses a stale model; retrain and rebuild before analysis fits')
             if pol.get('signal_arm') not in (None, arm):
                 raise InferenceError(f'{era}: {name} signal_arm={pol.get("signal_arm")} != --arm {arm}')
     if input_kind == 'analysis':
@@ -129,20 +132,43 @@ def stability_rerun(rc, a, ws, fd, name, tag, mtok, q):
                 limit_file=str(hits[0]), limit_file_sha256=sha256(hits[0]))
 
 
+def find_cards(workflow, arm, root, from_run):
+    """(['ERA=datacard', ...], stale) for every era with make_combine_inputs.py cards of `arm`."""
+    base = root / 'outputs' / (f'{workflow}__run_{arm}_merged' if from_run else f'{workflow}__train_merged')
+    names = (['cards', 'cards_STALE'] if from_run else [f'cards_{arm}', f'cards_{arm}_STALE'])
+    cards, stale = [], set()
+    for era in sorted(d.name for d in base.iterdir() if d.is_dir()) if base.is_dir() else []:
+        found = [n for n in names if (base / era / n / 'cards' / 'datacard.txt').is_file()]
+        if len(found) > 1:
+            raise SystemExit(f'{base / era}: both stale and current cards; remove one')
+        if found:
+            cards.append(f'{era}={base / era / found[0] / "cards" / "datacard.txt"}')
+            stale.add(found[0].endswith('_STALE'))
+    if not cards:
+        raise SystemExit(f'No arm {arm} cards under {base}: run make_combine_inputs.py first')
+    if len(stale) > 1:
+        raise SystemExit('Some eras have stale-model cards and some current ones; do not combine them')
+    return cards, stale.pop()
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('--card', action='append', required=True, metavar='ERA=DATACARD',
-                   help='per-era datacard (repeat)')
+    p.add_argument('--card', action='append', metavar='ERA=DATACARD',
+                   help='per-era datacard (repeat); default: found under --input_root')
+    p.add_argument('-w', '--workflow', default='hww_legacy_slim_ab', help='workflow of the cards under --input_root')
+    p.add_argument('--input_root', help='output root holding the make_combine_inputs.py cards of every era')
+    p.add_argument('--from_run', action='store_true', help='use the RUN-mode cards under --input_root')
     p.add_argument('--arm', choices=['A', 'B'], required=True)
-    p.add_argument('--input_kind', choices=['synthetic_toy', 'analysis'], required=True,
+    p.add_argument('--input_kind', choices=['synthetic_toy', 'analysis'], default='analysis',
                    help='label carried into every output; analysis requires template_policy.json')
-    p.add_argument('--modes', default='full', help=f'comma list from {MODES}')
+    p.add_argument('--allow_stale_model', action='store_true',
+                   help='fit cards built with a STALE model (diagnostic only; outputs go to results_<arm>_STALE '
+                        'and inputs.json records allow_stale_model)')
+    p.add_argument('--modes', default='full,rate_only,stat_only', help=f'comma list from {MODES}')
     p.add_argument('--group', action='append', metavar='NAME=ERA,ERA',
                    help='extra era groups (e.g. y2022=2022preEE,2022postEE)')
     p.add_argument('--no_per_era', action='store_true', help='skip single-era fits')
     p.add_argument('--no_all', action='store_true', help='skip the all-era combination')
-    p.add_argument('--mass', type=float, default=125.0,
-                   help='label only (cards have no mass dependence); default 125, 125.09 was used historically')
     p.add_argument('--r_min', type=float, default=0.0)
     p.add_argument('--r_max', type=float, default=1000.0,
                    help='upper r bound of every AsymptoticLimits call (default 1000). rMax=1e5 gave wrong, '
@@ -153,9 +179,21 @@ def main(argv=None):
                    help='rerun every limit with rMax = factor x the 97.5%% quantile')
     p.add_argument('--stability_tol', type=float, default=0.01,
                    help='max relative quantile change between the two rMax values (0 disables, recorded)')
-    p.add_argument('--output', required=True, help='NEW directory')
+    p.add_argument('--output', help='NEW directory (default with --input_root: <root>/results_[run_]<arm>[_STALE])')
     p.add_argument('--timeout', type=float, default=7200, help='per-command timeout [s]')
     a = p.parse_args(argv)
+    a.mass = 125.0  # Combine -m label only; the cards have no mass dependence
+    if a.input_root and not a.card:
+        a.card, stale = find_cards(a.workflow, a.arm, Path(a.input_root), a.from_run)
+        if not a.group:
+            a.group = [f'{g}={",".join(e)}' for g, e in (('y2022', ['2022preEE', '2022postEE']),
+                                                        ('y2023', ['2023preBPix', '2023postBPix']))
+                       if all(any(c.startswith(x + '=') for c in a.card) for x in e)]
+        if not a.output:
+            a.output = str(Path(a.input_root) / (('results_run_' if a.from_run else 'results_') + a.arm
+                                                 + ('_STALE' if stale else '')))
+    if not a.card or not a.output:
+        p.error('give --input_root (cards found there), or --card ERA=DATACARD ... and --output')
 
     modes = [m.strip() for m in a.modes.split(',') if m.strip()]
     if not modes or any(m not in MODES for m in modes) or len(set(modes)) != len(modes):
@@ -188,13 +226,15 @@ def main(argv=None):
     try:
         parsed, inputs = {}, {}
         for era, path in cards.items():
-            parsed[era], inputs[era] = check_input_card(era, path, a.arm, a.input_kind, a.free_rate_process)
+            parsed[era], inputs[era] = check_input_card(era, path, a.arm, a.input_kind, a.free_rate_process,
+                                                        allow_stale=a.allow_stale_model)
         dups = {}
         for era, r in inputs.items():
             dups.setdefault(r['card_sha256'], []).append(era)
         if any(len(v) > 1 for v in dups.values()):
             raise InferenceError(f'identical cards given for several eras: {[v for v in dups.values() if len(v) > 1]}')
-        write_json(out / 'inputs.json', dict(cards=inputs, groups=groups, arm=a.arm, input_kind=a.input_kind))
+        write_json(out / 'inputs.json', dict(cards=inputs, groups=groups, arm=a.arm, input_kind=a.input_kind,
+                                             allow_stale_model=a.allow_stale_model))
         for mode in modes:
             derived[mode] = {}
             for era in cards:

@@ -19,7 +19,7 @@ sys.path.insert(0, str(ROOT / 'scripts' / 'plots'))
 sys.path.insert(0, str(ROOT / 'scripts' / 'negrw'))
 from tests.test_slim_pipeline import SlimFixture, Scorer, YEAR, CLASSES
 from scripts.mva.split_slim import physics_scales, prepare_split
-from scripts.combine.score_slim import score_slim, write_cards, arm_config
+from scripts.combine.slim_templates import score_slim, write_cards, arm_config
 from scripts.combine.build_cards_from_templates import make_process_hists, configure_era
 from analysis.features.hww import FEATURES, matrix
 

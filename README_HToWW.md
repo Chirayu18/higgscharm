@@ -1,3 +1,5 @@
+Current shared-file setup: [HWW runtime assets and model paths](docs/HWW_RUNTIME_SETUP.md).
+
 Current source-checked instructions: [HWW runbook](docs/HWW_RUNBOOK.md).
 The historical v11 guide below does not describe the completed nominal A/B chain.
 

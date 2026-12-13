@@ -1,146 +1,115 @@
-"""Drive b-hive MVA inference for the higgscharm fit flow.
+#!/usr/bin/env python3
+"""Score the merged train-mode trees of one era with the registered model of a signal arm.
 
-Reads the `inference:` block from the workflow yaml and calls
-`analysis.postprocess.inference.run_inference` for the requested variation(s).
+    python3 scripts/mva/run_inference.py -w hww_legacy_slim_ab -y 2022postEE --arm A --input_root $ROOT
 
-    inference:
-      framework: b-hive
-      model_version: hww_multiclass_v32
-      model_path: /eos/.../best_model.pt
-      bhive_path:  /eos/.../b-hive
-      bhive_config: HPlusCHToWW_kappa_hce
-      bhive_model_name: SimpleMLP_MultiClass
-      batch_size: 4096
+Reads <root>/outputs/<wf>__train_merged/<era>/<shift>/<sample>.parquet (run_postprocess.py
+--mode train), applies the arm's signal selection, scores every event with the fold
+model that did not train on it (fold = event % k), and writes
+<root>/outputs/<wf>__train_merged/<era>/mva_<arm>[_STALE]/<shift>/<sample>.parquet
+holding event plus mva_score_<class> in the row order of the arm-selected tree.
+Weights and features are not copied; make_combine_inputs.py joins them back.
 
-For each variation, it expects per-process parquets at:
-    outputs/<workflow>/<year>/<variation>/<process>.parquet
-and writes score-augmented copies to:
-    outputs/<workflow>/<year>/<variation>/mva/<process>.parquet
-
-Falls back to outputs/<workflow>/<year>/ if no per-variation subdir exists.
-
-Usage:
-  python scripts/mva/run_inference.py -w hww_MVA -y 2022postEE
-  python scripts/mva/run_inference.py -w hww_MVA -y 2022postEE --variation nominal
+Model: --model_manifest, else workflow YAML inference.models.<arm>, else
+<root>/registered_<arm>/meta.yaml (scripts/mva/register_folds.py). A model flagged
+`stale` in the YAML is used with a warning and its outputs are labelled STALE.
 """
-
-from __future__ import annotations
-
 import argparse
-import logging
+import hashlib
+import json
+import shutil
 import sys
 from pathlib import Path
 
-# Make `analysis.*` importable when invoked from any cwd.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from analysis.postprocess.inference import run_inference
-from analysis.workflows.config import WorkflowConfigBuilder
 
-OUTPUT_DIR = Path.cwd() / "outputs"
-
-
-def parse_args():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "-w", "--workflow", required=True,
-        choices=[f.stem for f in (Path.cwd() / "analysis" / "workflows").glob("*.yaml")],
-        help="workflow yaml name (must contain an 'inference:' block)",
-    )
-    parser.add_argument(
-        "-y", "--year", required=True,
-        choices=["2022preEE", "2022postEE", "2023preBPix", "2023postBPix"],
-        help="data-taking year",
-    )
-    parser.add_argument(
-        "--variation", default=None,
-        help="single variation to run (default: nominal + discovered shift subdirs, "
-             "or just 'nominal' if no variations: block exists)",
-    )
-    parser.add_argument(
-        "--split", default="full", choices=["full", "test", "train"],
-        help="event subset to score: 'full' (default) -> <var>/mva/; "
-             "'test'/'train' -> <var>/mva_<split>/ using the mva.train_test_split "
-             "rule. Use 'test' for a leakage-free fit on the held-out events.",
-    )
-    # All of these override the yaml's `inference:` block if set.
-    parser.add_argument("--model-path", default=None)
-    parser.add_argument("--bhive-path", default=None)
-    parser.add_argument("--bhive-config", default=None)
-    parser.add_argument("--bhive-model-name", default=None)
-    return parser.parse_args()
+def inputs_sha256(workflow, eras, root):
+    """The split's input identity (split_slim.py --input_root) over the model's training eras."""
+    from analysis.sinks.slim_inputs import merged_dir
+    shas = {}
+    for era in eras:
+        summary = merged_dir(workflow, era, root) / 'summary.json'
+        if not summary.is_file():
+            return None
+        shas[era] = json.loads(summary.read_text())['inventory_sha256']
+    return hashlib.sha256(json.dumps(shas, sort_keys=True).encode()).hexdigest()
 
 
-def discover_variations(base_dir, requested: str | None) -> list[str]:
-    """Variations to score. Explicit --variation wins; otherwise 'nominal'
-    plus any object-shift subdirs that were produced (object_shifts: true)."""
-    if requested is not None:
-        return [requested]
-    variations = ["nominal"]
-    for sub in sorted(p.name for p in base_dir.iterdir() if p.is_dir()):
-        # shift subdirs sit alongside the merged nominal parquets; skip the
-        # bookkeeping dirs (training/, mva/, filelists/, per-sample parquet dirs)
-        if sub in ("mva", "training", "filelists"):
-            continue
-        if (base_dir / sub / "mva").exists() or any((base_dir / sub).glob("*.parquet")):
-            variations.append(sub)
-    return variations
+def score_dir(workflow, year, arm, root, stale):
+    from analysis.sinks.slim_inputs import merged_dir
+    return merged_dir(workflow, year, root) / (f'mva_{arm}' + ('_STALE' if stale else ''))
 
 
 def main():
-    args = parse_args()
-    logging.basicConfig(level=logging.INFO, format="%(message)s")
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument('-w', '--workflow', required=True)
+    p.add_argument('-y', '--year', required=True)
+    p.add_argument('--arm', choices=['A', 'B'], required=True)
+    p.add_argument('--input_root', '--output_root', dest='input_root', required=True, help='output root of the train production / postprocess')
+    p.add_argument('--model_manifest', help='registered meta.yaml (default: workflow YAML, then <root>/registered_<arm>)')
+    p.add_argument('--folds', type=int, default=5)
+    p.add_argument('--rescore', action='store_true', help='replace existing scores of this arm/era')
+    p.add_argument('--allow_diagnostic_model', action='store_true', help='isolated software checks only')
+    a = p.parse_args()
 
-    base_dir = OUTPUT_DIR / args.workflow / args.year
-    if not base_dir.exists():
-        sys.exit(f"output dir not found: {base_dir}")
+    import numpy as np
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    from analysis.features.hww import FEATURES, matrix, signature, selection_signature
+    from analysis.filesets.utils import get_dataset_config
+    from analysis.models.registry import FoldModels, resolve_model
+    from analysis.processors.base import _routeb_provenance
+    from analysis.sinks.slim_inputs import MergedSlimInputs, merged_dir
+    from analysis.stitching.hplusc_routeb import RouteBConfig
+    from analysis.workflows.config import WorkflowConfigBuilder
+    from scripts.combine.build_cards_from_templates import negrw_identity
+    from scripts.combine.slim_templates import arm_config, check_model_binding
 
-    cfg = WorkflowConfigBuilder(workflow=args.workflow).build_workflow_config()
-    if cfg.inference is None:
-        sys.exit(f"workflow {args.workflow} has no 'inference:' block in its yaml")
-
-    inf = cfg.inference
-    model_path = args.model_path or inf["model_path"]
-    bhive_path = args.bhive_path or inf["bhive_path"]
-    bhive_config = args.bhive_config or inf["bhive_config"]
-    bhive_model_name = args.bhive_model_name or inf["bhive_model_name"]
-
-    if not Path(model_path).exists():
-        sys.exit(f"model checkpoint not found: {model_path}")
-
-    # train/test split params (only needed when --split != full); pulled from the
-    # same mva.train_test_split block prep_training_inputs.py uses, so the held-out
-    # set matches exactly.
-    split_field, split_modulo, split_remainder = "event", None, None
-    if args.split != "full":
-        if cfg.mva is None or "train_test_split" not in cfg.mva:
-            sys.exit(
-                f"--split {args.split} needs an 'mva.train_test_split' block in "
-                f"{args.workflow}.yaml"
-            )
-        sp = cfg.mva["train_test_split"]
-        split_field = sp.get("field", "event")
-        split_modulo = int(sp["test_modulo"])
-        split_remainder = int(sp["test_remainder"])
-
-    for variation in discover_variations(base_dir, args.variation):
-        # nominal merged parquets live at <year>/; shifts at <year>/<shift>/.
-        var_dir = base_dir / variation if variation != "nominal" else base_dir
-        logging.info(
-            f"=== inference: variation={variation}  split={args.split}  dir={var_dir} ==="
-        )
-        run_inference(
-            output_dir=var_dir,
-            model_path=model_path,
-            bhive_path=bhive_path,
-            config_name=bhive_config,
-            model_name=bhive_model_name,
-            split=args.split,
-            split_field=split_field,
-            split_modulo=split_modulo,
-            split_remainder=split_remainder,
-        )
+    cfg = arm_config(WorkflowConfigBuilder(a.workflow).build_workflow_config(), a.arm)
+    routeb = RouteBConfig.from_workflow(a.workflow)
+    if routeb is None or not routeb.defer_selection:
+        p.error('Use an inclusive A/B workflow (stitching.hplusc_routeb.defer_selection)')
+    manifest, stale = resolve_model(a.workflow, a.arm, a.model_manifest, a.input_root)
+    models = FoldModels(manifest, signature(cfg), selection_signature(cfg), cfg.combine['classes'], a.folds,
+                        a.allow_diagnostic_model, year=a.year, slim_arm=a.arm, stale=stale)
+    source = MergedSlimInputs(merged_dir(a.workflow, a.year, a.input_root), a.workflow, a.year, cfg,
+                              get_dataset_config(a.year), signature(cfg), selection_signature(cfg),
+                              negrw_identity(cfg), _routeb_provenance(a.workflow), a.folds)
+    if not stale:
+        eras = models.meta.get('training_data', {}).get('split_eras', [])
+        check_model_binding(models, a.arm, source, input_manifest_sha256=inputs_sha256(a.workflow, eras, a.input_root))
+    dest = score_dir(a.workflow, a.year, a.arm, a.input_root, stale)
+    if dest.exists():
+        if not a.rescore:
+            p.error(f'{dest} exists; pass --rescore to replace it')
+        shutil.rmtree(dest)
+    tmp = dest.parent / (dest.name + '.partial')
+    if tmp.exists():
+        shutil.rmtree(tmp)
+    classes = list(cfg.combine['classes'])
+    rows = {}
+    for table, md, _ in source.tables(routeb, a.arm):
+        event = table['event'].to_numpy()
+        scores = (models.score(matrix({k: table[k].to_numpy() for k in FEATURES}), event) if len(table)
+                  else np.empty((0, len(classes)), dtype=np.float32))
+        out = pa.table({'event': event, **{f'mva_score_{c}': scores[:, i] for i, c in enumerate(classes)}})
+        meta = dict(sample=md['sample'], shift=md['shift'], year=a.year, arm=a.arm,
+                    model_manifest_sha256=models.manifest_hash, stale_model=stale or '',
+                    inventory_sha256=source.inventory_sha256)
+        path = tmp / md['shift'] / f'{md["sample"]}.parquet'
+        path.parent.mkdir(parents=True, exist_ok=True)
+        pq.write_table(out.replace_schema_metadata({k.encode(): str(v).encode() for k, v in meta.items()}), path)
+        rows[f'{md["sample"]}/{md["shift"]}'] = len(table)
+    provenance = dict(workflow=a.workflow, year=a.year, arm=a.arm, model_manifest=str(models.path),
+                      model_manifest_sha256=models.manifest_hash, stale_model=stale,
+                      diagnostic_model=bool(models.meta.get('diagnostic_only', False)), folds=a.folds,
+                      classes=classes, inventory_sha256=source.inventory_sha256, rows=rows)
+    tmp.mkdir(parents=True, exist_ok=True)
+    (tmp / 'provenance.json').write_text(json.dumps(provenance, indent=1, sort_keys=True) + '\n')
+    tmp.rename(dest)
+    print(f'{dest}: {len(rows)} trees, {sum(rows.values())} events' + (f'  [STALE MODEL: {stale}]' if stale else ''))
 
 
-if __name__ == "__main__":
+if __name__ == '__main__':
     main()

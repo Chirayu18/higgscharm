@@ -23,7 +23,7 @@ from coffea.util import load, save
 from analysis.features.hww import FEATURES, event_folds, matrix
 from analysis.models.registry import FoldModels
 from analysis.sinks.slim_inputs import SlimInputs, required_object_shifts
-from scripts.combine.score_slim import (score_slim, write_cards, arm_config, FS_SHAPE,
+from scripts.combine.slim_templates import (score_slim, write_cards, arm_config, FS_SHAPE,
                                         check_model_binding, validate_slim_alternative)
 from scripts.mva.register_folds import slim_training_data
 from tests.test_slim_pipeline import SlimFixture, YEAR, CLASSES, production_meta, Scorer
@@ -251,7 +251,7 @@ class SlimFramework(SlimFixture):
         source = self.source()
         with self.assertRaisesRegex(ValueError, 'signal arm'):
             FoldModels(self.onnx_models('A').path, 'f', 's', CLASSES, 5, year=YEAR, slim_arm='B')
-        with self.assertRaisesRegex(ValueError, 'only by score_slim'):
+        with self.assertRaisesRegex(ValueError, 'needs a model trained from train-mode trees'):
             FoldModels(self.onnx_models('A').path, 'f', 's', CLASSES, 5, year=YEAR)
         with self.assertRaisesRegex(ValueError, 'trained on eras'):
             FoldModels(self.onnx_models('A', eras=['2023preBPix'], split_eras=['2023preBPix']).path,
@@ -348,27 +348,27 @@ class SlimFramework(SlimFixture):
         wf = 'slim'
         cfg = self.cfg
         for ds, parts in (('tt', 2), ('zero', 1)):
-            job = jobs / f'{wf}__legacy_slim' / YEAR / ds; job.mkdir(parents=True)
-            out_path = out_root / 'outputs' / f'{wf}__legacy_slim' / YEAR / ds; out_path.mkdir(parents=True)
+            job = jobs / f'{wf}__train' / YEAR / ds; job.mkdir(parents=True)
+            out_path = out_root / 'outputs' / f'{wf}__train' / YEAR / ds; out_path.mkdir(parents=True)
             (job / 'partitions.json').write_text(json.dumps({str(i + 1): {f'{ds}_{i + 1}': [f'/store/{ds}{i}.root']} for i in range(parts)}))
-            (job / 'arguments.json').write_text(json.dumps(dict(workflow=wf, year=YEAR, mode='legacy_slim', dataset=ds,
+            (job / 'arguments.json').write_text(json.dumps(dict(workflow=wf, year=YEAR, mode='train', dataset=ds,
                                                                 output_path=str(out_path), output_location=str(out_root / 'outputs') + '/')))
             for i in range(parts):
                 (out_path / f'{ds}_{i + 1}.coffea').write_bytes(b'x')
                 if ds == 'tt':  # 'zero' selected nothing: marker only, no parquet directory
-                    d = out_root / 'outputs' / f'{wf}__legacy_slim' / YEAR / f'{ds}_{i + 1}' / 'base'; d.mkdir(parents=True)
+                    d = out_root / 'outputs' / f'{wf}__train' / YEAR / f'{ds}_{i + 1}' / 'base'; d.mkdir(parents=True)
                     (d / 'c.parquet').write_bytes(b'p')
         inv = freeze(wf, [YEAR], jobs, cfg, out_root)
         self.assertEqual(len(inv['coffea']), 3); self.assertEqual(len(inv['parquets']), 2)
         self.assertEqual(inv['required_object_shifts'][YEAR], self.shifts)
-        self.assertIn(str((out_root / 'outputs' / f'{wf}__legacy_slim' / YEAR / 'zero' / 'zero_1.coffea').absolute()),
+        self.assertIn(str((out_root / 'outputs' / f'{wf}__train' / YEAR / 'zero' / 'zero_1.coffea').absolute()),
                       inv['coffea'])
-        tt_out = out_root / 'outputs' / f'{wf}__legacy_slim' / YEAR / 'tt'
+        tt_out = out_root / 'outputs' / f'{wf}__train' / YEAR / 'tt'
         (tt_out / 'tt_9.coffea').write_bytes(b'x')
         with self.assertRaisesRegex(ValueError, 'Orphan markers'):
             freeze(wf, [YEAR], jobs, cfg, out_root)
         (tt_out / 'tt_9.coffea').unlink()
-        stray = out_root / 'outputs' / f'{wf}__legacy_slim' / YEAR / 'tt_7'; stray.mkdir()
+        stray = out_root / 'outputs' / f'{wf}__train' / YEAR / 'tt_7'; stray.mkdir()
         with self.assertRaisesRegex(ValueError, 'Orphan parquet'):
             freeze(wf, [YEAR], jobs, cfg, out_root)
         stray.rmdir()
@@ -379,7 +379,7 @@ class SlimFramework(SlimFixture):
         with self.assertRaisesRegex(ValueError, 'outside --output_root'):
             freeze(wf, [YEAR], jobs, cfg, root / 'elsewhere')
         # The same shard reached through a symlinked alias is a duplicate.
-        base = out_root / 'outputs' / f'{wf}__legacy_slim' / YEAR
+        base = out_root / 'outputs' / f'{wf}__train' / YEAR
         (base / 'tt_2' / 'base' / 'alias.parquet').symlink_to(base / 'tt_1' / 'base' / 'c.parquet')
         with self.assertRaisesRegex(ValueError, 'Duplicate parquets'):
             freeze(wf, [YEAR], jobs, cfg, out_root)

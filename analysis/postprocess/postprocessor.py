@@ -30,12 +30,19 @@ def fill_histograms_from_parquets(
     histogram_config = workflow_config.histogram_config
     variables = list(histogram_config.axes.keys())
     histograms = HistBuilder(workflow_config).build_histogram()
+    # one histogram set for all categories (the category axis separates them); with a
+    # single category this is exactly the previous behaviour
+    sample_histograms = copy.deepcopy(histograms)
 
-    for category in categories:
+    for i_category, category in enumerate(categories):
         logging.info(f"Filling {sample} histograms")
 
-        # merge sample parquets
-        sample_df_file = output_dir / f"{sample}.parquet"
+        # merge sample parquets: the first category keeps the historical <sample>.parquet
+        # name (read by save_histograms_by_process and the shift merge); further
+        # categories get <sample>__<category>.parquet instead of re-reading the first
+        sample_df_file = output_dir / (
+            f"{sample}.parquet" if i_category == 0 else f"{sample}__{category}.parquet"
+        )
         if sample_df_file.exists():
             sample_df = pd.read_parquet(sample_df_file)
         else:
@@ -56,7 +63,7 @@ def fill_histograms_from_parquets(
                     f"No partition parquets for {sample} [{category}]; "
                     f"selection kept zero events - returning empty histograms"
                 )
-                return copy.deepcopy(histograms)
+                continue
             if not valid_parquets:
                 logging.warning(
                     f"All partition parquets empty for {sample} [{category}]; "
@@ -68,9 +75,7 @@ def fill_histograms_from_parquets(
                     valid_parquets, engine="pyarrow", calculate_divisions=False
                 ).compute()
             sample_df = sample_df.replace({None: np.nan})
-            sample_df.to_parquet(
-                f"{output_dir}/{sample}.parquet", engine="pyarrow", index=False
-            )
+            sample_df.to_parquet(sample_df_file, engine="pyarrow", index=False)
 
         # build variables map
         variables_map = {}
@@ -111,7 +116,6 @@ def fill_histograms_from_parquets(
             )
 
         # fill nominal histograms
-        sample_histograms = copy.deepcopy(histograms)
         fill_args = {
             "histograms": sample_histograms,
             "histogram_config": histogram_config,

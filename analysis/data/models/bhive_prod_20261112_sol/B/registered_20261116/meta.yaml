@@ -1,0 +1,430 @@
+schema_version: 1
+features:
+- dilepton_pt
+- lepton1_pt
+- lepton2_pt
+- cjet_cand_pt
+- met_pt
+- mtl1
+- mtl2
+- dilepton_mass
+- delta_R_ll_l1
+- delta_R_ll_l2
+- delta_R_ll_c
+- delta_phi_l1PlusMET_c
+- delta_phi_l1_MET
+- delta_phi_l2_MET
+- cjet_cand_ctag2d_L0
+- cjet_cand_ctag2d_C0
+- cjet_cand_ctag2d_C1
+- cjet_cand_ctag2d_C2
+- cjet_cand_ctag2d_C3
+- cjet_cand_ctag2d_C4
+- cjet_cand_ctag2d_B0
+- cjet_cand_ctag2d_B1
+- cjet_cand_ctag2d_B2
+- cjet_cand_ctag2d_B3
+- cjet_cand_ctag2d_B4
+- nSV
+features_hash: 36f655f4724cb1a44b22159c6e6337de3a9bb6f5c84f0e0754b9a95d0e0c976e
+selection_hash: 24b63ba31bf672ded7c9aa14b667d286b2734494201407e5a4a9f68fdda004ec
+classes:
+- hplusc
+- higgsbkg
+- tt
+- st
+- diboson
+- vjets
+fold_field: event
+folds: 5
+diagnostic_only: false
+models:
+- fold: 0
+  excluded_fold: 0
+  path: fold_0.onnx
+  sha256: a73b1fced9ba514dac25788766b98b690c015ba442cd74cf23fe7f99978a3076
+- fold: 1
+  excluded_fold: 1
+  path: fold_1.onnx
+  sha256: c011b6d65eaec9c8866e9b5b6f9e312ecd9451111112ea0d911adef2a5e41186
+- fold: 2
+  excluded_fold: 2
+  path: fold_2.onnx
+  sha256: d6a06af960ddb0c7b9caa05469467c84d62c28802b5f21be1239484f11175f65
+- fold: 3
+  excluded_fold: 3
+  path: fold_3.onnx
+  sha256: 9a8681b6783a44eb9b41554284dcb263dd28f9ad790a1d4fc50dbd3187af70bd
+- fold: 4
+  excluded_fold: 4
+  path: fold_4.onnx
+  sha256: 6b590f91cc09f4505695b9c4eda4de39a618511d66c27531fc0ef108d3236075
+training_data:
+  workflow: hww_routeb_3fs4fs
+  eras:
+  - 2022preEE
+  - 2022postEE
+  - 2023preBPix
+  - 2023postBPix
+  filelist_sha256: 46deafa8f998d120892ca2158cfb56139c6b47196aae02c434f7939bc6a48c8b
+  split_schema: 2
+  validation_owner: b-hive TrainingTask
+  bhive_config_sha256: 2024ecc544912967a47927d8557320336d84cb4ebe5b82b588c2d07db095e5ed
+  git_commit: 5b25295c561ca8431a290e018a1641b7998656f3
+  git_dirty: false
+  git_diff_sha256: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+external_inputs:
+  selection:
+    jerc/2022preEE:/cvmfs/cms-griddata.cern.ch/cat/metadata/JME/Run3-22CDSep23-Summer22-NanoAODv12/2026-06-05/jet_jerc.json.gz: 0b28256b2d7e1ddc65b89f2ad98061b01c1ea13d83cab4f2995f26d92a4b06e4
+    ? jerc/2022postEE:/cvmfs/cms-griddata.cern.ch/cat/metadata/JME/Run3-22EFGSep23-Summer22EE-NanoAODv12/2026-06-05/jet_jerc.json.gz
+    : c369ec13753d25bf5245e3afa57d02103a7219d4b0bb294f95ee9e8d79855b97
+    ? jerc/2023preBPix:/cvmfs/cms-griddata.cern.ch/cat/metadata/JME/Run3-23CSep23-Summer23-NanoAODv12/2026-07-15/jet_jerc.json.gz
+    : b83bbbba1012336606d3268e65da0700f7a10cef8bcefb80dba1dcd9e18e1a4c
+    ? jerc/2023postBPix:/cvmfs/cms-griddata.cern.ch/cat/metadata/JME/Run3-23DSep23-Summer23BPix-NanoAODv12/2026-07-15/jet_jerc.json.gz
+    : b7a2b3e709e08d41ae77bcf720bf4207b0ca9e55fbfe85d6f0fd4529c73d50ef
+    ? jetvetomaps/2022preEE:/cvmfs/cms-griddata.cern.ch/cat/metadata/JME/Run3-22CDSep23-Summer22-NanoAODv12/2025-09-23/jetvetomaps.json.gz
+    : f4e0cb5394166157a28f2f304788acfbfc43c047cd63de3522fec26e834e9e4b
+    ? jetvetomaps/2022postEE:/cvmfs/cms-griddata.cern.ch/cat/metadata/JME/Run3-22EFGSep23-Summer22EE-NanoAODv12/2025-10-07/jetvetomaps.json.gz
+    : b0194009646c0ecaadcad83e481dc38c1712a8a9b77e05f4e95098c632612461
+    ? jetvetomaps/2023preBPix:/cvmfs/cms-griddata.cern.ch/cat/metadata/JME/Run3-23CSep23-Summer23-NanoAODv12/2025-10-07/jetvetomaps.json.gz
+    : db8658800ec208527c1d4611d821ff96d0707884964c70d94ab8d37c5556dc35
+    ? jetvetomaps/2023postBPix:/cvmfs/cms-griddata.cern.ch/cat/metadata/JME/Run3-23DSep23-Summer23BPix-NanoAODv12/2025-10-07/jetvetomaps.json.gz
+    : 78b11500b30144325ead4009fed7f5160a553818563bde49afcaf4617965bcc3
+    ? muon_ss/2022preEE:/cvmfs/cms-griddata.cern.ch/cat/metadata/MUO/Run3-22CDSep23-Summer22-NanoAODv12/2025-08-14/muon_scalesmearing.json.gz
+    : 5d73d817277c83484c2b63e589418cae502ab8aa04f043ada166886c4097d35b
+    ? muon_ss/2022postEE:/cvmfs/cms-griddata.cern.ch/cat/metadata/MUO/Run3-22EFGSep23-Summer22EE-NanoAODv12/2025-08-14/muon_scalesmearing.json.gz
+    : 68f1c37eea356d93334d9f4c0e49b77791aba1926559178cf88991cc08bf3a79
+    ? muon_ss/2023preBPix:/cvmfs/cms-griddata.cern.ch/cat/metadata/MUO/Run3-23CSep23-Summer23-NanoAODv12/2025-08-14/muon_scalesmearing.json.gz
+    : d7b2062223573320d1c0bf151905dcbd60b09a0921554d603acc6ba31ea9293d
+    ? muon_ss/2023postBPix:/cvmfs/cms-griddata.cern.ch/cat/metadata/MUO/Run3-23DSep23-Summer23BPix-NanoAODv12/2025-08-14/muon_scalesmearing.json.gz
+    : 6e4d0bc51d036e7ad4788079c9454dd40cbe84085de4fa8e35af29010aa0d23c
+    ? electron_ss/2022preEE:/cvmfs/cms-griddata.cern.ch/cat/metadata/EGM/Run3-22CDSep23-Summer22-NanoAODv12/2025-12-15/electronSS_EtDependent.json.gz
+    : b70e5dc0ae3cb0cd610ab9d28fa50200023a8c3705aba0df73b532f0c99b5787
+    ? electron_ss/2022postEE:/cvmfs/cms-griddata.cern.ch/cat/metadata/EGM/Run3-22EFGSep23-Summer22EE-NanoAODv12/2025-12-15/electronSS_EtDependent.json.gz
+    : 5ed5fd9678dcc8a5027bba04d58a34273f76cf938bd74ab325e25f58ee4d336f
+    ? electron_ss/2023preBPix:/cvmfs/cms-griddata.cern.ch/cat/metadata/EGM/Run3-23CSep23-Summer23-NanoAODv12/2025-12-15/electronSS_EtDependent.json.gz
+    : e9d230bd66596efca49b4dbe0cbdfa5221f3d81ff3c7f001426f7f402caaf494
+    ? electron_ss/2023postBPix:/cvmfs/cms-griddata.cern.ch/cat/metadata/EGM/Run3-23DSep23-Summer23BPix-NanoAODv12/2025-12-15/electronSS_EtDependent.json.gz
+    : 233cf61e69cd496056c8d0a8a8cfc1aec9e102bcab74e9393a698a93a807c71d
+    data/jec/Summer19UL16APV_RunBCD_V7_DATA_DataMcSF_L1RC_AK4PFchs.jersf.txt: cd7bf0ca22d1f9f6f0d26e1536236cec0b088564f368a287136ccb79553d48f8
+    data/jec/Summer19UL16APV_RunBCD_V7_DATA_L1FastJet_AK4PFchs.jec.txt: b9dd7e9be21df97178f5f94be48f9b25cd2064cf7348981a975cfe366e94bfb8
+    data/jec/Summer19UL16APV_RunBCD_V7_DATA_L1RC_AK4PFchs.jec.txt: 30a5f3adeea8aaff8d6818b14aefe7dc23aa19086d38e1d13854565f53e03d12
+    data/jec/Summer19UL16APV_RunBCD_V7_DATA_L2L3Residual_AK4PFchs.jec.txt: 724673bbd38aa95c6d23d4425fa407b06c1d0280ac0d09c2b1c0f73501cacb61
+    data/jec/Summer19UL16APV_RunBCD_V7_DATA_L2Relative_AK4PFchs.jec.txt: bef59c1bcb0f6f78f7e9bc81078cd1d85763ae3a253784da77c93873fd6f1950
+    data/jec/Summer19UL16APV_RunBCD_V7_DATA_L2Residual_AK4PFchs.jec.txt: b9d01073164a27cff0564255be46e2145fafe542e0ab03a7db3745a2cfa8ebc8
+    data/jec/Summer19UL16APV_RunBCD_V7_DATA_L3Absolute_AK4PFchs.jec.txt: a63a46a71db8ce3366ee2249f48852040a7a9e2c1a02ec7665e89f792df84a1a
+    data/jec/Summer19UL16APV_RunBCD_V7_DATA_UncertaintySources_AK4PFchs.junc.txt: 6b9ca67eeaae3dc42dc7f45e969a2d91283aec2e66d99a22f3123d5db41ff004
+    data/jec/Summer19UL16APV_RunBCD_V7_DATA_Uncertainty_AK4PFchs.junc.txt: 5951549e047890f3be87229f56698520b1ed60ba094c5a03087d4c7c8abcfbc5
+    data/jec/Summer19UL16APV_RunEF_V7_DATA_DataMcSF_L1RC_AK4PFchs.jersf.txt: 4739c1eeff24ec90d010d1a06500b918abf035f6cadbeba2761b5bbc3171ce5c
+    data/jec/Summer19UL16APV_RunEF_V7_DATA_L1FastJet_AK4PFchs.jec.txt: a5f3a07348de53e05d39b78ef4c69c8292540de04ca6739221a7a7deb2e58b88
+    data/jec/Summer19UL16APV_RunEF_V7_DATA_L1RC_AK4PFchs.jec.txt: 8c14aaef0ca36935839b0b57042a50eea91e32623e9fadfdbd80be9220dc182a
+    data/jec/Summer19UL16APV_RunEF_V7_DATA_L2L3Residual_AK4PFchs.jec.txt: c008c19847574c1ef345929c2a09d0016ae3f6218110cc792bb0632b2e6d5b88
+    data/jec/Summer19UL16APV_RunEF_V7_DATA_L2Relative_AK4PFchs.jec.txt: bef59c1bcb0f6f78f7e9bc81078cd1d85763ae3a253784da77c93873fd6f1950
+    data/jec/Summer19UL16APV_RunEF_V7_DATA_L2Residual_AK4PFchs.jec.txt: b8b3de0023117eac0241a680c3f16779a271e5d3f75fc0a5c063e9b7a92e6c69
+    data/jec/Summer19UL16APV_RunEF_V7_DATA_L3Absolute_AK4PFchs.jec.txt: a63a46a71db8ce3366ee2249f48852040a7a9e2c1a02ec7665e89f792df84a1a
+    data/jec/Summer19UL16APV_RunEF_V7_DATA_UncertaintySources_AK4PFchs.junc.txt: 6b9ca67eeaae3dc42dc7f45e969a2d91283aec2e66d99a22f3123d5db41ff004
+    data/jec/Summer19UL16APV_RunEF_V7_DATA_Uncertainty_AK4PFchs.junc.txt: 5951549e047890f3be87229f56698520b1ed60ba094c5a03087d4c7c8abcfbc5
+    data/jec/Summer19UL16APV_V7_MC_L1FastJet_AK4PFchs.jec.txt: 3bccde29bbaef8d99c45b1d4923a0c6053dc4695b9f27e341bd8165d5335d6f5
+    data/jec/Summer19UL16APV_V7_MC_L2L3Residual_AK4PFchs.jec.txt: 3506092a1b88339693330cbf0d72136b1e61bb100516cd1df3a4d84e5094eeb1
+    data/jec/Summer19UL16APV_V7_MC_L2Relative_AK4PFchs.jec.txt: bef59c1bcb0f6f78f7e9bc81078cd1d85763ae3a253784da77c93873fd6f1950
+    data/jec/Summer19UL16APV_V7_MC_L3Absolute_AK4PFchs.jec.txt: a63a46a71db8ce3366ee2249f48852040a7a9e2c1a02ec7665e89f792df84a1a
+    data/jec/Summer19UL16APV_V7_MC_UncertaintySources_AK4PFchs.junc.txt: 6b9ca67eeaae3dc42dc7f45e969a2d91283aec2e66d99a22f3123d5db41ff004
+    data/jec/Summer19UL16APV_V7_MC_Uncertainty_AK4PFchs.junc.txt: 5951549e047890f3be87229f56698520b1ed60ba094c5a03087d4c7c8abcfbc5
+    data/jec/Summer19UL16_RunFGH_V7_DATA_DataMcSF_L1RC_AK4PFchs.jersf.txt: 41d3abf80aa05c04a149eefa9007d4a598698c86fd45123cfe48aed09771cbf1
+    data/jec/Summer19UL16_RunFGH_V7_DATA_L1FastJet_AK4PFchs.jec.txt: 9295b9a50812dd7880c59f49185a82d85a6b87ea87bb718ace2b89e28d1013e7
+    data/jec/Summer19UL16_RunFGH_V7_DATA_L1RC_AK4PFchs.jec.txt: df4e24874808abf7b39463d2631b51cd8c38d65636123d62e5ffaf91bc22ac20
+    data/jec/Summer19UL16_RunFGH_V7_DATA_L2L3Residual_AK4PFchs.jec.txt: 2ea8c59b79c73078a4581db106124e4cb1670a5949dd0c5aecb03743d00f49f7
+    data/jec/Summer19UL16_RunFGH_V7_DATA_L2Relative_AK4PFchs.jec.txt: c89b5e5cb89df13622465e5a9016066a83a4a28a1500fe33e947a0f6dad4f748
+    data/jec/Summer19UL16_RunFGH_V7_DATA_L2Residual_AK4PFchs.jec.txt: b295689193c3b35d64854cc64c5eb888ab8a3e2be0712fa0f350039f052713f2
+    data/jec/Summer19UL16_RunFGH_V7_DATA_L3Absolute_AK4PFchs.jec.txt: a63a46a71db8ce3366ee2249f48852040a7a9e2c1a02ec7665e89f792df84a1a
+    data/jec/Summer19UL16_RunFGH_V7_DATA_UncertaintySources_AK4PFchs.junc.txt: 6b9ca67eeaae3dc42dc7f45e969a2d91283aec2e66d99a22f3123d5db41ff004
+    data/jec/Summer19UL16_RunFGH_V7_DATA_Uncertainty_AK4PFchs.junc.txt: 5951549e047890f3be87229f56698520b1ed60ba094c5a03087d4c7c8abcfbc5
+    data/jec/Summer19UL16_V7_MC_L1FastJet_AK4PFchs.jec.txt: 859ed010084c88ba6ceedef64ffcdeeab472475b3d62b1f2aee1f6c865695fd0
+    data/jec/Summer19UL16_V7_MC_L2L3Residual_AK4PFchs.jec.txt: 3506092a1b88339693330cbf0d72136b1e61bb100516cd1df3a4d84e5094eeb1
+    data/jec/Summer19UL16_V7_MC_L2Relative_AK4PFchs.jec.txt: c89b5e5cb89df13622465e5a9016066a83a4a28a1500fe33e947a0f6dad4f748
+    data/jec/Summer19UL16_V7_MC_L3Absolute_AK4PFchs.jec.txt: a63a46a71db8ce3366ee2249f48852040a7a9e2c1a02ec7665e89f792df84a1a
+    data/jec/Summer19UL16_V7_MC_UncertaintySources_AK4PFchs.junc.txt: 6b9ca67eeaae3dc42dc7f45e969a2d91283aec2e66d99a22f3123d5db41ff004
+    data/jec/Summer19UL16_V7_MC_Uncertainty_AK4PFchs.junc.txt: 5951549e047890f3be87229f56698520b1ed60ba094c5a03087d4c7c8abcfbc5
+    data/jec/Summer19UL17_JRV3_MC_PtResolution_AK4PFchs.jr.txt: a5f49371604b5172afe0019469df5b585c3098ae9d75e87946355839a402a671
+    data/jec/Summer19UL17_JRV3_MC_SF_AK4PFchs.jersf.txt: 27ba93b7604eceb53c35a577ec0efa194b8b53d8ea56d11738f447976cddffef
+    data/jec/Summer19UL17_RunB_V5_DATA_DataMcSF_L1RC_AK4PFchs.jersf.txt: b91c590627e6fca748bf557b93ce4217000ee3012615c5d4ef2e007b44d1f117
+    data/jec/Summer19UL17_RunB_V5_DATA_L1FastJet_AK4PF.jec.txt: c93d0e00aab9f5de12bb577d41f03f370a2029a4dcd643fe8be903d27b59dc20
+    data/jec/Summer19UL17_RunB_V5_DATA_L1FastJet_AK4PFchs.jec.txt: c5e08f25c515418b0f856722e34f6e15139182acd196091cc95b46a2da2126e9
+    data/jec/Summer19UL17_RunB_V5_DATA_L1RC_AK4PFchs.jec.txt: 7141d55a64672dc4e35018ac3d62bbf9a62c167c2bb86082ab6212c5115b6597
+    data/jec/Summer19UL17_RunB_V5_DATA_L2L3Residual_AK4PFchs.jec.txt: d9d666714656be86771b2aa5577de512c9b219a4960eb11d382c8fb9c6ecc6c9
+    data/jec/Summer19UL17_RunB_V5_DATA_L2Relative_AK4PFchs.jec.txt: 60adc9a4cb5f66dc1e5208b329804350069c1f74c46b200b4833e43a52434277
+    data/jec/Summer19UL17_RunB_V5_DATA_L2Residual_AK4PFchs.jec.txt: 0be3f8fb99fe01b24353cb547b8361851d3b4d34ee9f2e29c2709ea119ef9fe5
+    data/jec/Summer19UL17_RunB_V5_DATA_L3Absolute_AK4PFchs.jec.txt: 125326d8f070bacea4ec071248ec07da3b19607378e00b7af307b41e5ce1e3d0
+    data/jec/Summer19UL17_RunB_V5_DATA_UncertaintySources_AK4PFchs.junc.txt: 4c0cd15e03a695f8aaccee579534504c4981aec5c667732a0dc5713786ee912a
+    data/jec/Summer19UL17_RunB_V5_DATA_Uncertainty_AK4PFchs.junc.txt: 2c5377b2ca98ee80e1f5203a3f682d35242bddc3e04a06717e4cdb42de28a1ba
+    data/jec/Summer19UL17_RunC_V5_DATA_DataMcSF_L1RC_AK4PFchs.jec.txt: 085f35145837e8382bb58bca22772cf51ce770a8c0145be081c21dbd088294f0
+    data/jec/Summer19UL17_RunC_V5_DATA_L1FastJet_AK4PFchs.jec.txt: e63c874d03dacb8cddd9df2bf90e4234ef6409699aa7a3faccd0b627b4c50695
+    data/jec/Summer19UL17_RunC_V5_DATA_L1RC_AK4PFchs.jec.txt: 465408f191b90de9c801324bc0b6e7333903ccf04d5981e4149e763bd6820096
+    data/jec/Summer19UL17_RunC_V5_DATA_L2L3Residual_AK4PFchs.jec.txt: 26f357a09f2ad927d79f59e88d938d36586599bd5671b0ba4653b84ff0d7e899
+    data/jec/Summer19UL17_RunC_V5_DATA_L2Relative_AK4PFchs.jec.txt: 60adc9a4cb5f66dc1e5208b329804350069c1f74c46b200b4833e43a52434277
+    data/jec/Summer19UL17_RunC_V5_DATA_L2Residual_AK4PFchs.jec.txt: 2ee9cc5dbbbb522f174a06fe63cc1189bade84434f3c11c0aa45478d6656395e
+    data/jec/Summer19UL17_RunC_V5_DATA_L3Absolute_AK4PFchs.jec.txt: 125326d8f070bacea4ec071248ec07da3b19607378e00b7af307b41e5ce1e3d0
+    data/jec/Summer19UL17_RunC_V5_DATA_UncertaintySources_AK4PFchs.junc.txt: 4c0cd15e03a695f8aaccee579534504c4981aec5c667732a0dc5713786ee912a
+    data/jec/Summer19UL17_RunC_V5_DATA_Uncertainty_AK4PFchs.junc.txt: 2c5377b2ca98ee80e1f5203a3f682d35242bddc3e04a06717e4cdb42de28a1ba
+    data/jec/Summer19UL17_RunD_V5_DATA_DataMcSF_L1RC_AK4PFchs.jersf.txt: 59f7953acead2e147f7f22a159dc1ba3d9051e0de439affc2deb2a8bded5ca0f
+    data/jec/Summer19UL17_RunD_V5_DATA_L1FastJet_AK4PFchs.jec.txt: b541478aa96699b430bc55ccde078cc09132c30ba869700b4334d8a09f7e9240
+    data/jec/Summer19UL17_RunD_V5_DATA_L1RC_AK4PFchs.jec.txt: c30ae6167aefe8e2e3d1880cd9551acf159c29a0078e28a763a40606b4034a26
+    data/jec/Summer19UL17_RunD_V5_DATA_L2L3Residual_AK4PFchs.jec.txt: b41217173257bec255b4fe3d40c49e320da3864ecf379187d6201341cb41359e
+    data/jec/Summer19UL17_RunD_V5_DATA_L2Relative_AK4PFchs.jec.txt: 60adc9a4cb5f66dc1e5208b329804350069c1f74c46b200b4833e43a52434277
+    data/jec/Summer19UL17_RunD_V5_DATA_L2Residual_AK4PFchs.jec.txt: 30e23d22c28617495d6e7437ab534ae7c54b96df848abbd6e8b7e9a6c27dd61c
+    data/jec/Summer19UL17_RunD_V5_DATA_L3Absolute_AK4PFchs.jec.txt: 125326d8f070bacea4ec071248ec07da3b19607378e00b7af307b41e5ce1e3d0
+    data/jec/Summer19UL17_RunD_V5_DATA_UncertaintySources_AK4PFchs.junc.txt: 4c0cd15e03a695f8aaccee579534504c4981aec5c667732a0dc5713786ee912a
+    data/jec/Summer19UL17_RunD_V5_DATA_Uncertainty_AK4PFchs.junc.txt: 2c5377b2ca98ee80e1f5203a3f682d35242bddc3e04a06717e4cdb42de28a1ba
+    data/jec/Summer19UL17_RunE_V5_DATA_DataMcSF_L1RC_AK4PFchs.jersf.txt: 81cf485fffc591a0abda9b72b2ca437a3f0e6d80159c281f2c0073d777e1a1f0
+    data/jec/Summer19UL17_RunE_V5_DATA_L1FastJet_AK4PFchs.jec.txt: ee1dd620803dced07b15b8d222308ca2c48ddd3467c89552b96656ed2e80dfdc
+    data/jec/Summer19UL17_RunE_V5_DATA_L1RC_AK4PFchs.jec.txt: 50acbb32fce9de8d279e6ca8fe331daf42fd52bdf26d0b0b19b12980d8721c94
+    data/jec/Summer19UL17_RunE_V5_DATA_L2L3Residual_AK4PFchs.jec.txt: 981bb93a444241443e2f22255a9eb58f3be87b3353eca4c0c32d51f50bd1cc11
+    data/jec/Summer19UL17_RunE_V5_DATA_L2Relative_AK4PFchs.jec.txt: 60adc9a4cb5f66dc1e5208b329804350069c1f74c46b200b4833e43a52434277
+    data/jec/Summer19UL17_RunE_V5_DATA_L2Residual_AK4PFchs.jec.txt: 9ed8ebaf297690609f62de9730471a59d43c17ac1d64fd1a92cbb960458283ad
+    data/jec/Summer19UL17_RunE_V5_DATA_L3Absolute_AK4PFchs.jec.txt: 125326d8f070bacea4ec071248ec07da3b19607378e00b7af307b41e5ce1e3d0
+    data/jec/Summer19UL17_RunE_V5_DATA_UncertaintySources_AK4PFchs.junc.txt: 4c0cd15e03a695f8aaccee579534504c4981aec5c667732a0dc5713786ee912a
+    data/jec/Summer19UL17_RunE_V5_DATA_Uncertainty_AK4PFchs.junc.txt: 2c5377b2ca98ee80e1f5203a3f682d35242bddc3e04a06717e4cdb42de28a1ba
+    data/jec/Summer19UL17_RunF_V5_DATA_DataMcSF_L1RC_AK4PFchs.jersf.txt: ae0000a7da185a4bd3a426f341c637869c3d2169acf0f3fd7433ac03422f6ad5
+    data/jec/Summer19UL17_RunF_V5_DATA_L1FastJet_AK4PFchs.jec.txt: 27ece73bcf02d17be4209dc7392ff404128ad9bbd0ab6af36bf64c780c536b91
+    data/jec/Summer19UL17_RunF_V5_DATA_L1RC_AK4PFchs.jec.txt: 16ca71f36c9d0d2a30a8fef7bdb35d5be96e9e51ad3876179c2b2c3d17691056
+    data/jec/Summer19UL17_RunF_V5_DATA_L2L3Residual_AK4PFchs.jec.txt: 734d25f30bd0ed19d800dcc782b3a68a875e4e9e2480f08b4d071d9f1ac1df3a
+    data/jec/Summer19UL17_RunF_V5_DATA_L2Relative_AK4PFchs.jec.txt: 60adc9a4cb5f66dc1e5208b329804350069c1f74c46b200b4833e43a52434277
+    data/jec/Summer19UL17_RunF_V5_DATA_L2Residual_AK4PFPuppi.jec.txt: 36e3dbff03670a3ea6b3af5acec155330582e87d0ea74b214d35e3a394625e22
+    data/jec/Summer19UL17_RunF_V5_DATA_L2Residual_AK4PFchs.jec.txt: 36e3dbff03670a3ea6b3af5acec155330582e87d0ea74b214d35e3a394625e22
+    data/jec/Summer19UL17_RunF_V5_DATA_L3Absolute_AK4PF.jec.txt: a63a46a71db8ce3366ee2249f48852040a7a9e2c1a02ec7665e89f792df84a1a
+    data/jec/Summer19UL17_RunF_V5_DATA_L3Absolute_AK4PFchs.jec.txt: 125326d8f070bacea4ec071248ec07da3b19607378e00b7af307b41e5ce1e3d0
+    data/jec/Summer19UL17_RunF_V5_DATA_UncertaintySources_AK4PFchs.junc.txt: 4c0cd15e03a695f8aaccee579534504c4981aec5c667732a0dc5713786ee912a
+    data/jec/Summer19UL17_RunF_V5_DATA_Uncertainty_AK4PFchs.junc.txt: 2c5377b2ca98ee80e1f5203a3f682d35242bddc3e04a06717e4cdb42de28a1ba
+    data/jec/Summer19UL17_V5_MC_L1FastJet_AK4PFchs.jec.txt: a53cc6e7f61c4c4c903d3bdb9766c03742ba14f1de69e03e03784ce332fb9ce4
+    data/jec/Summer19UL17_V5_MC_L1RC_AK4PFchs.jec.txt: ac94241bbf2bd5b881346e4fb49e80a40fb6a77dba0e639dd5f7b369284914de
+    data/jec/Summer19UL17_V5_MC_L2L3Residual_AK4PFchs.jec.txt: 3506092a1b88339693330cbf0d72136b1e61bb100516cd1df3a4d84e5094eeb1
+    data/jec/Summer19UL17_V5_MC_L2Relative_AK4PFchs.jec.txt: 60adc9a4cb5f66dc1e5208b329804350069c1f74c46b200b4833e43a52434277
+    data/jec/Summer19UL17_V5_MC_L2Residual_AK4PFchs.jec.txt: 3506092a1b88339693330cbf0d72136b1e61bb100516cd1df3a4d84e5094eeb1
+    data/jec/Summer19UL17_V5_MC_L3Absolute_AK4PFchs.jec.txt: a63a46a71db8ce3366ee2249f48852040a7a9e2c1a02ec7665e89f792df84a1a
+    data/jec/Summer19UL17_V5_MC_UncertaintySources_AK4PFchs.junc.txt: 4c0cd15e03a695f8aaccee579534504c4981aec5c667732a0dc5713786ee912a
+    data/jec/Summer19UL17_V5_MC_Uncertainty_AK4PFchs.junc.txt: 2c5377b2ca98ee80e1f5203a3f682d35242bddc3e04a06717e4cdb42de28a1ba
+    data/jec/Summer19UL18_JRV2_MC_PtResolution_AK4PFchs.jr.txt: 9ed10d1a8d80b172cabc8b8c980e447a00700a31b091cd5752bcee6c64630f52
+    data/jec/Summer19UL18_JRV2_MC_SF_AK4PFchs.jersf.txt: d663a98ec2a47c06333afaba0cb9d635f1e6c2c8da8ee5e8c88e3045f7e93e32
+    data/jec/Summer19UL18_RunA_V5_DATA_DataMcSF_L1RC_AK4PFchs.jersf.txt: 54bd4f13ef7b1a7f9b1ffed18cf8ef67ee4eac0ac6af7d0d717799b355c4b89e
+    data/jec/Summer19UL18_RunA_V5_DATA_L1FastJet_AK4PFchs.jec.txt: 4c2c80e3bdbe0f161ebbc17d007a262fba8eb86707324f5a6bcbcdce4d32129b
+    data/jec/Summer19UL18_RunA_V5_DATA_L1RC_AK4PFchs.jec.txt: 146769688318947ed2d5a6026de8bb4a1180bdf0178c94a840ed555eb2d1ca59
+    data/jec/Summer19UL18_RunA_V5_DATA_L2L3Residual_AK4PFchs.jec.txt: 49f7869920e1182c1e9299163126730b3a1e36732d07439eecee0f71bdd0c278
+    data/jec/Summer19UL18_RunA_V5_DATA_L2Relative_AK4PFchs.jec.txt: a26e55e0eae498720a6e6c8ffa2b8fdeafd87783f8444abedf904dd8c8d18437
+    data/jec/Summer19UL18_RunA_V5_DATA_L2Residual_AK4PFchs.jec.txt: 7bf60d26cbec144f8c0d164b743eb85d7074e8bc59291f1fbb559bc39cd0ccc6
+    data/jec/Summer19UL18_RunA_V5_DATA_L3Absolute_AK4PFchs.jec.txt: 125326d8f070bacea4ec071248ec07da3b19607378e00b7af307b41e5ce1e3d0
+    data/jec/Summer19UL18_RunA_V5_DATA_UncertaintySources_AK4PFchs.junc.txt: e0ab7c68f0118c775ebcd28be6707c5f0de0749799c46f9550b93e38ca617933
+    data/jec/Summer19UL18_RunA_V5_DATA_Uncertainty_AK4PFchs.junc.txt: 6b7333d20e71c1febbd91ee0adb849664cb96a06c83d983338c2a9795922ea20
+    data/jec/Summer19UL18_RunB_V5_DATA_DataMcSF_L1RC_AK4PFchs.jersf.txt: 2ab4186fdc3075468caf0cd6699f0ba4609d4f5877c13ba61472a2e1dba70c22
+    data/jec/Summer19UL18_RunB_V5_DATA_L1FastJet_AK4PFchs.jec.txt: 5e98817280bff4476ceffa6c9b05c36173f9790e9bdedaa174589a747c26d000
+    data/jec/Summer19UL18_RunB_V5_DATA_L1RC_AK4PFchs.jec.txt: 03a1d0ff7343499413b5eddf5b6c49814da7b5d5b472a7fcfd374d2c5591d4fe
+    data/jec/Summer19UL18_RunB_V5_DATA_L2L3Residual_AK4PFPuppi.jec.txt: 9676d7bc4d217abb159a2fb28b728798c576885d8aa3bcfc7abb2bc60d3561a5
+    data/jec/Summer19UL18_RunB_V5_DATA_L2L3Residual_AK4PFchs.jec.txt: 9676d7bc4d217abb159a2fb28b728798c576885d8aa3bcfc7abb2bc60d3561a5
+    data/jec/Summer19UL18_RunB_V5_DATA_L2Relative_AK4PFchs.jec.txt: a26e55e0eae498720a6e6c8ffa2b8fdeafd87783f8444abedf904dd8c8d18437
+    data/jec/Summer19UL18_RunB_V5_DATA_L2Residual_AK4PFchs.jec.txt: 57e515397d9e3e3c5b83e539e426478d56662731fef03cfa4af813ec31dbc1dd
+    data/jec/Summer19UL18_RunB_V5_DATA_L3Absolute_AK4PFPuppi.jec.txt: a63a46a71db8ce3366ee2249f48852040a7a9e2c1a02ec7665e89f792df84a1a
+    data/jec/Summer19UL18_RunB_V5_DATA_L3Absolute_AK4PFchs.jec.txt: 125326d8f070bacea4ec071248ec07da3b19607378e00b7af307b41e5ce1e3d0
+    data/jec/Summer19UL18_RunB_V5_DATA_UncertaintySources_AK4PFchs.junc.txt: e0ab7c68f0118c775ebcd28be6707c5f0de0749799c46f9550b93e38ca617933
+    data/jec/Summer19UL18_RunB_V5_DATA_Uncertainty_AK4PFchs.junc.txt: 6b7333d20e71c1febbd91ee0adb849664cb96a06c83d983338c2a9795922ea20
+    data/jec/Summer19UL18_RunC_V5_DATA_DataMcSF_L1RC_AK4PFchs.jersf.txt: 36df3bcca96a600354862447dfdca3ee0939669fa0f032c00f2199d008518f20
+    data/jec/Summer19UL18_RunC_V5_DATA_L1FastJet_AK4PFchs.jec.txt: 01a20397323e332d405deab69f536c4d933591802882f3858851b8f85724bdc7
+    data/jec/Summer19UL18_RunC_V5_DATA_L1RC_AK4PFchs.jec.txt: 45bdc297da777d47c7ebdfb39b6bc351ba924aeed408fa21d89e219668cd3d60
+    data/jec/Summer19UL18_RunC_V5_DATA_L2L3Residual_AK4PFchs.jec.txt: a01105b916ff2417066a8b1ffee94dee1fdd919211843b6ee836ea293657705c
+    data/jec/Summer19UL18_RunC_V5_DATA_L2Relative_AK4PFchs.jec.txt: a26e55e0eae498720a6e6c8ffa2b8fdeafd87783f8444abedf904dd8c8d18437
+    data/jec/Summer19UL18_RunC_V5_DATA_L2Residual_AK4PFchs.jec.txt: 01ba7d297505fe12936b71891764635cc596e38051f4dc3ba2e287c364972612
+    data/jec/Summer19UL18_RunC_V5_DATA_L3Absolute_AK4PFchs.jec.txt: 125326d8f070bacea4ec071248ec07da3b19607378e00b7af307b41e5ce1e3d0
+    data/jec/Summer19UL18_RunC_V5_DATA_UncertaintySources_AK4PFchs.junc.txt: e0ab7c68f0118c775ebcd28be6707c5f0de0749799c46f9550b93e38ca617933
+    data/jec/Summer19UL18_RunC_V5_DATA_Uncertainty_AK4PFchs.junc.txt: 6b7333d20e71c1febbd91ee0adb849664cb96a06c83d983338c2a9795922ea20
+    data/jec/Summer19UL18_RunD_V5_DATA_DataMcSF_L1RC_AK4PFchs.jersf.txt: 0946313277fa03ded88e0cacf849b3f1c3bc1aa7904c22178e501b700e9d3820
+    data/jec/Summer19UL18_RunD_V5_DATA_L1FastJet_AK4PFchs.jec.txt: 242f706c52ad51dfcde7f739b39d3b10bc9372d201cea05c69ab996b934a55a5
+    data/jec/Summer19UL18_RunD_V5_DATA_L1RC_AK4PFchs.jec.txt: 26f2bc003ba06a0a3e6ff7a06bfb81020f842827da297203db7f280d16b62a92
+    data/jec/Summer19UL18_RunD_V5_DATA_L2L3Residual_AK4PFchs.jec.txt: a32fa21c2dcfacacaa15a4d55420dafb47f12b4c52e397a768ecc3f2de9cfb89
+    data/jec/Summer19UL18_RunD_V5_DATA_L2Relative_AK4PFchs.jec.txt: a26e55e0eae498720a6e6c8ffa2b8fdeafd87783f8444abedf904dd8c8d18437
+    data/jec/Summer19UL18_RunD_V5_DATA_L2Residual_AK4PFchs.jec.txt: 14a0d7491ed24f2082c8b57a37e0d14a7ccfff7a8659a9176a193fc86671a0e6
+    data/jec/Summer19UL18_RunD_V5_DATA_L3Absolute_AK4PFchs.jec.txt: 125326d8f070bacea4ec071248ec07da3b19607378e00b7af307b41e5ce1e3d0
+    data/jec/Summer19UL18_RunD_V5_DATA_UncertaintySources_AK4PFchs.junc.txt: e0ab7c68f0118c775ebcd28be6707c5f0de0749799c46f9550b93e38ca617933
+    data/jec/Summer19UL18_RunD_V5_DATA_Uncertainty_AK4PFchs.junc.txt: 6b7333d20e71c1febbd91ee0adb849664cb96a06c83d983338c2a9795922ea20
+    data/jec/Summer19UL18_V5_MC_L1FastJet_AK4PFchs.jec.txt: b7b968e1d37f3038170a33864be0af6d154a4ef6708372700932d36629ca406b
+    data/jec/Summer19UL18_V5_MC_L2L3Residual_AK4PFchs.jec.txt: 3506092a1b88339693330cbf0d72136b1e61bb100516cd1df3a4d84e5094eeb1
+    data/jec/Summer19UL18_V5_MC_L2Relative_AK4PFchs.jec.txt: a26e55e0eae498720a6e6c8ffa2b8fdeafd87783f8444abedf904dd8c8d18437
+    data/jec/Summer19UL18_V5_MC_L3Absolute_AK4PFchs.jec.txt: a63a46a71db8ce3366ee2249f48852040a7a9e2c1a02ec7665e89f792df84a1a
+    data/jec/Summer19UL18_V5_MC_UncertaintySources_AK4PFchs.junc.txt: e0ab7c68f0118c775ebcd28be6707c5f0de0749799c46f9550b93e38ca617933
+    data/jec/Summer19UL18_V5_MC_Uncertainty_AK4PFchs.junc.txt: 6b7333d20e71c1febbd91ee0adb849664cb96a06c83d983338c2a9795922ea20
+    data/jec/Summer20UL16APV_JRV3_MC_PtResolution_AK4PFchs.jr.txt: e48762b42fdc8407367a1d3956e6d516b24357621342326787076b4f6a687a0b
+    data/jec/Summer20UL16APV_JRV3_MC_SF_AK4PFchs.jersf.txt: ce7ec7ad0a1e421f2fb1bc34ca68435901e6706b7507475bc04a5c93f9fbdb79
+    data/jec/Summer20UL16_JRV3_MC_PtResolution_AK4PFchs.jr.txt: cd8b1f5fd23a9a39a275f3a35c01385d9653a4ba6ac789dbb3d13960f8da7614
+    data/jec/Summer20UL16_JRV3_MC_SF_AK4PFchs.jersf.txt: 20920ad752158666e1bfae605587db95954c3ffbd554d84630bfbb068675beb5
+    data/jec/Summer2222Sep2023_JRV1_DATA_PtResolution_AK4PFPuppi.jr.txt: 7a8b236a2b6826445b6e4b6dd39b24687907e51819e8e0258a95df0d52d67447
+    data/jec/Summer2222Sep2023_JRV1_DATA_SF_AK4PFPuppi.jersf.txt: caf29919b51b2c9df1d576f04a554033bbf0f97756caf7b50ae29448de785180
+    data/jec/Summer2222Sep2023_JRV1_MC_PtResolution_AK4PFPuppi.jr.txt: e1f3e6c6d2e0a39bc00bb88eefbffc6e08b768949fe9081b890aba28ae59b2b0
+    data/jec/Summer2222Sep2023_JRV1_MC_SF_AK4PFPuppi.jersf.txt: 437ec5be990fd823e2f91970af920e7941241acf5bf5aac22b50339a5e40b4a3
+    data/jec/Summer2222Sep2023_RunCD_V2_DATA_L1FastJet_AK4PFPuppi.jec.txt: aa0ed04f59a2fce32cf4da28b573b2a2ed6b8d088f305d23746c8b2bf1e8ed66
+    data/jec/Summer2222Sep2023_RunCD_V2_DATA_L2L3Residual_AK4PFPuppi.jec.txt: e1d0317d2d1efd06d778599ee29e76d6ab6faa513c286c559631b5014dbbc5b0
+    data/jec/Summer2222Sep2023_RunCD_V2_DATA_L2Relative_AK4PFPuppi.jec.txt: 86135447c25d3bff2b73a59725413c0cec0e9737c748ada5de70eb928ee8c62d
+    data/jec/Summer2222Sep2023_RunCD_V2_DATA_L2Residual_AK4PFPuppi.jec.txt: 7912e59cde67b6dd0c78600b4f603314eafdbc283ad2e032ef2f270ac37f324f
+    data/jec/Summer2222Sep2023_RunCD_V2_DATA_L3Absolute_AK4PFPuppi.jec.txt: 7eb41d3573626b8f04def7d08957e227126ffb946c84d1acf2c582ad2324b49d
+    data/jec/Summer2222Sep2023_RunCD_V2_DATA_UncertaintySources_AK4PFPuppi.junc.txt: c58c2aae6300f8aa5cd5ae95f5731d20b145560093d57369a46e23f2c5c4b848
+    data/jec/Summer2222Sep2023_RunCD_V2_DATA_Uncertainty_AK4PFPuppi.junc.txt: 6b7333d20e71c1febbd91ee0adb849664cb96a06c83d983338c2a9795922ea20
+    data/jec/Summer2222Sep2023_V2_MC_L1FastJet_AK4PFPuppi.jec.txt: aa0ed04f59a2fce32cf4da28b573b2a2ed6b8d088f305d23746c8b2bf1e8ed66
+    data/jec/Summer2222Sep2023_V2_MC_L2L3Residual_AK4PFPuppi.jec.txt: cec5b218637399fdb9522b2e23db029058b543b2475f0615b911f6131a061628
+    data/jec/Summer2222Sep2023_V2_MC_L2Relative_AK4PFPuppi.jec.txt: 86135447c25d3bff2b73a59725413c0cec0e9737c748ada5de70eb928ee8c62d
+    data/jec/Summer2222Sep2023_V2_MC_L2Residual_AK4PFPuppi.jec.txt: cec5b218637399fdb9522b2e23db029058b543b2475f0615b911f6131a061628
+    data/jec/Summer2222Sep2023_V2_MC_L3Absolute_AK4PFPuppi.jec.txt: 7eb41d3573626b8f04def7d08957e227126ffb946c84d1acf2c582ad2324b49d
+    data/jec/Summer2222Sep2023_V2_MC_UncertaintySources_AK4PFPuppi.junc.txt: c58c2aae6300f8aa5cd5ae95f5731d20b145560093d57369a46e23f2c5c4b848
+    data/jec/Summer2222Sep2023_V2_MC_Uncertainty_AK4PFPuppi.junc.txt: 6b7333d20e71c1febbd91ee0adb849664cb96a06c83d983338c2a9795922ea20
+    data/jec/Summer22EE22Sep2023_JRV1_DATA_PtResolution_AK4PFPuppi.jr.txt: 008dd4b62dfe9ac777e400e37fb15afc4a2c9b4c5d8279d1f3c99b274b6d2d24
+    data/jec/Summer22EE22Sep2023_JRV1_DATA_SF_AK4PFPuppi.jersf.txt: caf29919b51b2c9df1d576f04a554033bbf0f97756caf7b50ae29448de785180
+    data/jec/Summer22EE22Sep2023_JRV1_MC_PtResolution_AK4PFPuppi.jr.txt: 726f8ff224abcff5208d3826242bdc375ea398e73947f91621c08321e5304dd5
+    data/jec/Summer22EE22Sep2023_JRV1_MC_SF_AK4PFPuppi.jersf.txt: 389f5e8edf140ed020d5e0ef9ae00a498cf2ce13bb77ead70e943eec4e5e669c
+    data/jec/Summer22EE22Sep2023_RunE_V2_DATA_L1FastJet_AK4PFPuppi.jec.txt: aa0ed04f59a2fce32cf4da28b573b2a2ed6b8d088f305d23746c8b2bf1e8ed66
+    data/jec/Summer22EE22Sep2023_RunE_V2_DATA_L2L3Residual_AK4PFPuppi.jec.txt: cc14bfc869fd892274eb4ffe59b8da3d0060cdbac65d4141f408d91112dd013e
+    data/jec/Summer22EE22Sep2023_RunE_V2_DATA_L2Relative_AK4PFPuppi.jec.txt: 6865914a1a03d8ff581c450c4e2df33ab526acf265f075296f86428794d2b80e
+    data/jec/Summer22EE22Sep2023_RunE_V2_DATA_L2Residual_AK4PFPuppi.jec.txt: 341d1206efbaa27fa7012f2ea1a15ee537861811e8a263b1881a2b4d4597cd3a
+    data/jec/Summer22EE22Sep2023_RunE_V2_DATA_L3Absolute_AK4PFPuppi.jec.txt: 7eb41d3573626b8f04def7d08957e227126ffb946c84d1acf2c582ad2324b49d
+    data/jec/Summer22EE22Sep2023_RunE_V2_DATA_UncertaintySources_AK4PFPuppi.junc.txt: c58c2aae6300f8aa5cd5ae95f5731d20b145560093d57369a46e23f2c5c4b848
+    data/jec/Summer22EE22Sep2023_RunE_V2_DATA_Uncertainty_AK4PFPuppi.junc.txt: 6b7333d20e71c1febbd91ee0adb849664cb96a06c83d983338c2a9795922ea20
+    data/jec/Summer22EE22Sep2023_RunF_V2_DATA_L1FastJet_AK4PFPuppi.jec.txt: aa0ed04f59a2fce32cf4da28b573b2a2ed6b8d088f305d23746c8b2bf1e8ed66
+    data/jec/Summer22EE22Sep2023_RunF_V2_DATA_L2L3Residual_AK4PFPuppi.jec.txt: fb9102893f77a291fb406743234de1ed4fa25e50f9d562a7e9b10e8cf769509e
+    data/jec/Summer22EE22Sep2023_RunF_V2_DATA_L2Relative_AK4PFPuppi.jec.txt: 6865914a1a03d8ff581c450c4e2df33ab526acf265f075296f86428794d2b80e
+    data/jec/Summer22EE22Sep2023_RunF_V2_DATA_L2Residual_AK4PFPuppi.jec.txt: a8a3c4a3cf00fed4aa7eb2c5ea6a89619d3ab35ffc88e8383f2b36d111515341
+    data/jec/Summer22EE22Sep2023_RunF_V2_DATA_L3Absolute_AK4PFPuppi.jec.txt: 7eb41d3573626b8f04def7d08957e227126ffb946c84d1acf2c582ad2324b49d
+    data/jec/Summer22EE22Sep2023_RunF_V2_DATA_UncertaintySources_AK4PFPuppi.junc.txt: c58c2aae6300f8aa5cd5ae95f5731d20b145560093d57369a46e23f2c5c4b848
+    data/jec/Summer22EE22Sep2023_RunF_V2_DATA_Uncertainty_AK4PFPuppi.junc.txt: 6b7333d20e71c1febbd91ee0adb849664cb96a06c83d983338c2a9795922ea20
+    data/jec/Summer22EE22Sep2023_RunG_V2_DATA_L1FastJet_AK4PFPuppi.jec.txt: aa0ed04f59a2fce32cf4da28b573b2a2ed6b8d088f305d23746c8b2bf1e8ed66
+    data/jec/Summer22EE22Sep2023_RunG_V2_DATA_L2L3Residual_AK4PFPuppi.jec.txt: f85144751692ed6aa4afa4bac18cb07fadd2efd64f219e8e83ddce51a61f9199
+    data/jec/Summer22EE22Sep2023_RunG_V2_DATA_L2Relative_AK4PFPuppi.jec.txt: 6865914a1a03d8ff581c450c4e2df33ab526acf265f075296f86428794d2b80e
+    data/jec/Summer22EE22Sep2023_RunG_V2_DATA_L2Residual_AK4PFPuppi.jec.txt: a93c526158fdcdffb25fb2c53eca3c9c3b1050dc6e7cb1c13385ad949085dc39
+    data/jec/Summer22EE22Sep2023_RunG_V2_DATA_L3Absolute_AK4PFPuppi.jec.txt: 7eb41d3573626b8f04def7d08957e227126ffb946c84d1acf2c582ad2324b49d
+    data/jec/Summer22EE22Sep2023_RunG_V2_DATA_UncertaintySources_AK4PFPuppi.junc.txt: c58c2aae6300f8aa5cd5ae95f5731d20b145560093d57369a46e23f2c5c4b848
+    data/jec/Summer22EE22Sep2023_RunG_V2_DATA_Uncertainty_AK4PFPuppi.junc.txt: 6b7333d20e71c1febbd91ee0adb849664cb96a06c83d983338c2a9795922ea20
+    data/jec/Summer22EE22Sep2023_V2_MC_L1FastJet_AK4PFPuppi.jec.txt: aa0ed04f59a2fce32cf4da28b573b2a2ed6b8d088f305d23746c8b2bf1e8ed66
+    data/jec/Summer22EE22Sep2023_V2_MC_L2L3Residual_AK4PFPuppi.jec.txt: cec5b218637399fdb9522b2e23db029058b543b2475f0615b911f6131a061628
+    data/jec/Summer22EE22Sep2023_V2_MC_L2Relative_AK4PFPuppi.jec.txt: 6865914a1a03d8ff581c450c4e2df33ab526acf265f075296f86428794d2b80e
+    data/jec/Summer22EE22Sep2023_V2_MC_L2Residual_AK4PFPuppi.jec.txt: cec5b218637399fdb9522b2e23db029058b543b2475f0615b911f6131a061628
+    data/jec/Summer22EE22Sep2023_V2_MC_L3Absolute_AK4PFPuppi.jec.txt: 7eb41d3573626b8f04def7d08957e227126ffb946c84d1acf2c582ad2324b49d
+    data/jec/Summer22EE22Sep2023_V2_MC_UncertaintySources_AK4PFPuppi.junc.txt: c58c2aae6300f8aa5cd5ae95f5731d20b145560093d57369a46e23f2c5c4b848
+    data/jec/Summer22EE22Sep2023_V2_MC_Uncertainty_AK4PFPuppi.junc.txt: 6b7333d20e71c1febbd91ee0adb849664cb96a06c83d983338c2a9795922ea20
+    data/jec/Summer23BPixPrompt23RunD_JRV1_MC_PtResolution_AK4PFPuppi.jr.txt: 70975a4f25a3623ddf45d37c55ac9106155fedba663725fc72d688fccd57fd52
+    data/jec/Summer23BPixPrompt23RunD_JRV1_MC_SF_AK4PFPuppi.jersf.txt: a22d7d991eb3e6957a24b0f9340089a09416f3bfe7c250dbee8adf262bce657b
+    data/jec/Summer23BPixPrompt23_RunD_V1_DATA_L1FastJet_AK4PFPuppi.jec.txt: aa0ed04f59a2fce32cf4da28b573b2a2ed6b8d088f305d23746c8b2bf1e8ed66
+    data/jec/Summer23BPixPrompt23_RunD_V1_DATA_L2L3Residual_AK4PFPuppi.jec.txt: cc737231bef3a00a1844d54771fedda70669bdd58f5c61236482158e96751ac7
+    data/jec/Summer23BPixPrompt23_RunD_V1_DATA_L2Relative_AK4PFPuppi.jec.txt: e518e68a8279e88cab1725f02fb0dc61339a90ea5474b87fb3385a0759420308
+    data/jec/Summer23BPixPrompt23_RunD_V1_DATA_L2Residual_AK4PFPuppi.jec.txt: 139cb65075616a302a2e1eb01fb098e4a03f38d26820e9672d375f55b04da748
+    data/jec/Summer23BPixPrompt23_RunD_V1_DATA_L3Absolute_AK4PFPuppi.jec.txt: 7eb41d3573626b8f04def7d08957e227126ffb946c84d1acf2c582ad2324b49d
+    data/jec/Summer23BPixPrompt23_RunD_V1_DATA_UncertaintySources_AK4PFPuppi.junc.txt: c58c2aae6300f8aa5cd5ae95f5731d20b145560093d57369a46e23f2c5c4b848
+    data/jec/Summer23BPixPrompt23_RunD_V1_DATA_Uncertainty_AK4PFPuppi.junc.txt: 6b7333d20e71c1febbd91ee0adb849664cb96a06c83d983338c2a9795922ea20
+    data/jec/Summer23BPixPrompt23_V1_MC_L1FastJet_AK4PFPuppi.jec.txt: aa0ed04f59a2fce32cf4da28b573b2a2ed6b8d088f305d23746c8b2bf1e8ed66
+    data/jec/Summer23BPixPrompt23_V1_MC_L2L3Residual_AK4PFPuppi.jec.txt: cec5b218637399fdb9522b2e23db029058b543b2475f0615b911f6131a061628
+    data/jec/Summer23BPixPrompt23_V1_MC_L2Relative_AK4PFPuppi.jec.txt: e518e68a8279e88cab1725f02fb0dc61339a90ea5474b87fb3385a0759420308
+    data/jec/Summer23BPixPrompt23_V1_MC_L2Residual_AK4PFPuppi.jec.txt: cec5b218637399fdb9522b2e23db029058b543b2475f0615b911f6131a061628
+    data/jec/Summer23BPixPrompt23_V1_MC_L3Absolute_AK4PFPuppi.jec.txt: 7eb41d3573626b8f04def7d08957e227126ffb946c84d1acf2c582ad2324b49d
+    data/jec/Summer23BPixPrompt23_V1_MC_UncertaintySources_AK4PFPuppi.junc.txt: c58c2aae6300f8aa5cd5ae95f5731d20b145560093d57369a46e23f2c5c4b848
+    data/jec/Summer23BPixPrompt23_V1_MC_Uncertainty_AK4PFPuppi.junc.txt: 6b7333d20e71c1febbd91ee0adb849664cb96a06c83d983338c2a9795922ea20
+    data/jec/Summer23Prompt23RunCv1234_JRV1_MC_PtResolution_AK4PFPuppi.jr.txt: af1fd0a9c663b8b5784be985f244b298b6dd2821e6e6ed943db279a8e5edc386
+    data/jec/Summer23Prompt23RunCv1234_JRV1_MC_SF_AK4PFPuppi.jersf.txt: 1b7dd2b6c2ace034f02242490c0fa0121abb6061d005ef2bdbe7d5c14327181d
+    data/jec/Summer23Prompt23_RunCv123_V1_DATA_L1FastJet_AK4PFPuppi.jec.txt: aa0ed04f59a2fce32cf4da28b573b2a2ed6b8d088f305d23746c8b2bf1e8ed66
+    data/jec/Summer23Prompt23_RunCv123_V1_DATA_L2L3Residual_AK4PFPuppi.jec.txt: 9c2dbf39862c7c6d14a5c3b0f54c6ea9292d586e4c0c39cc5d4f1165f5571ae3
+    data/jec/Summer23Prompt23_RunCv123_V1_DATA_L2Relative_AK4PFPuppi.jec.txt: b42f7be43a38ec815f92eabf472972cd61a25e2d7efdea2c0369b0d9758ad373
+    data/jec/Summer23Prompt23_RunCv123_V1_DATA_L2Residual_AK4PFPuppi.jec.txt: db46655dc5fca7876bc3e5aaa746c491f8ec1dc38d368ab19bb6a394c633c038
+    data/jec/Summer23Prompt23_RunCv123_V1_DATA_L3Absolute_AK4PFPuppi.jec.txt: 7eb41d3573626b8f04def7d08957e227126ffb946c84d1acf2c582ad2324b49d
+    data/jec/Summer23Prompt23_RunCv123_V1_DATA_UncertaintySources_AK4PFPuppi.junc.txt: c58c2aae6300f8aa5cd5ae95f5731d20b145560093d57369a46e23f2c5c4b848
+    data/jec/Summer23Prompt23_RunCv123_V1_DATA_Uncertainty_AK4PFPuppi.junc.txt: 6b7333d20e71c1febbd91ee0adb849664cb96a06c83d983338c2a9795922ea20
+    data/jec/Summer23Prompt23_RunCv4_V1_DATA_L1FastJet_AK4PFPuppi.jec.txt: aa0ed04f59a2fce32cf4da28b573b2a2ed6b8d088f305d23746c8b2bf1e8ed66
+    data/jec/Summer23Prompt23_RunCv4_V1_DATA_L2L3Residual_AK4PFPuppi.jec.txt: 05af06c2b395b41a67dbf7d523cf43ed5d58aafb772e47e440326b788518f0ed
+    data/jec/Summer23Prompt23_RunCv4_V1_DATA_L2Relative_AK4PFPuppi.jec.txt: b42f7be43a38ec815f92eabf472972cd61a25e2d7efdea2c0369b0d9758ad373
+    data/jec/Summer23Prompt23_RunCv4_V1_DATA_L2Residual_AK4PFPuppi.jec.txt: 781b75a6d72fef399e12caa8bbdb1e6669552da54952d3d172f985d650d5bdec
+    data/jec/Summer23Prompt23_RunCv4_V1_DATA_L3Absolute_AK4PFPuppi.jec.txt: 7eb41d3573626b8f04def7d08957e227126ffb946c84d1acf2c582ad2324b49d
+    data/jec/Summer23Prompt23_RunCv4_V1_DATA_UncertaintySources_AK4PFPuppi.junc.txt: c58c2aae6300f8aa5cd5ae95f5731d20b145560093d57369a46e23f2c5c4b848
+    data/jec/Summer23Prompt23_RunCv4_V1_DATA_Uncertainty_AK4PFPuppi.junc.txt: 6b7333d20e71c1febbd91ee0adb849664cb96a06c83d983338c2a9795922ea20
+    data/jec/Summer23Prompt23_V1_MC_L1FastJet_AK4PFPuppi.jec.txt: aa0ed04f59a2fce32cf4da28b573b2a2ed6b8d088f305d23746c8b2bf1e8ed66
+    data/jec/Summer23Prompt23_V1_MC_L2L3Residual_AK4PFPuppi.jec.txt: cec5b218637399fdb9522b2e23db029058b543b2475f0615b911f6131a061628
+    data/jec/Summer23Prompt23_V1_MC_L2Relative_AK4PFPuppi.jec.txt: b42f7be43a38ec815f92eabf472972cd61a25e2d7efdea2c0369b0d9758ad373
+    data/jec/Summer23Prompt23_V1_MC_L2Residual_AK4PFPuppi.jec.txt: cec5b218637399fdb9522b2e23db029058b543b2475f0615b911f6131a061628
+    data/jec/Summer23Prompt23_V1_MC_L3Absolute_AK4PFPuppi.jec.txt: 7eb41d3573626b8f04def7d08957e227126ffb946c84d1acf2c582ad2324b49d
+    data/jec/Summer23Prompt23_V1_MC_UncertaintySources_AK4PFPuppi.junc.txt: c58c2aae6300f8aa5cd5ae95f5731d20b145560093d57369a46e23f2c5c4b848
+    data/jec/Summer23Prompt23_V1_MC_Uncertainty_AK4PFPuppi.junc.txt: 6b7333d20e71c1febbd91ee0adb849664cb96a06c83d983338c2a9795922ea20
+    data/jec/__init__.py: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+    data/lumimask/Cert_271036-284044_13TeV_Legacy2016_Collisions16_JSON.txt: 735e9e60cfbea0455300b45c64d09c432248e389a1f077aaf167d5f9cf4934ec
+    data/lumimask/Cert_294927-306462_13TeV_UL2017_Collisions17_GoldenJSON.txt: 07569b076d7970c107dc55b4f9637add80589b9704a1ee6707eb39dd66ce8d06
+    data/lumimask/Cert_314472-325175_13TeV_Legacy2018_Collisions18_JSON.txt: d010638f853715c02632fefc449b2f2ff92de45aa55f67148575244537c3daa4
+    data/lumimask/Cert_Collisions2022_355100_362760_Golden.txt: 52148142fc1b129bd94c5b5e17bbaedf31bf618dac0eb2f7d3b80457d11ba7ba
+    data/lumimask/Cert_Collisions2023_366442_370790_Golden.txt: d763cde312501b11e0bdc9ea0896bdd7c7226abc4c22a57772ae091177ae98cd
+    data/lumimask/Cert_Collisions2024_378981_386951_Golden.txt: ce8291686737fda0b67c5f7dc22061e49f76dbfb121e33865735c653a741e32c
+    data/muon_ss/2022postEE_muonSS.json.gz: 1ac3878c9bb073ebaca291f0b5545d9f050f6672d6d705944eecb04cdf48cbef
+    data/muon_ss/2022preEE_muonSS.json.gz: 4e65d148d8b4834cc75568575eb44172833e41a779775836c4f56b62766cbaa9
+    data/muon_ss/2023postBPix_muonSS.json.gz: 4a555f3e75506a850295f095fa9fce51773d07fc68fd4e4c42ac89b56bd522d1
+    data/muon_ss/2023preBPix_muonSS.json.gz: 352fbe6b541523b4b80ccd6510bd169eab328854a7295be83d5c773fd223e707
+    data/electron_ss/2022postEE_electronSS.json.gz: 246b32666b7e686b0798f52c11d5afee20fb3a292f6a103cdd3b4ba82cfe9070
+    data/electron_ss/2022postEE_electronSS_EtDependent.json.gz: 7a84fe22cfbfda08ace5c50e7e53827fcc7b6035d203c20a76987aea2c39268d
+    data/electron_ss/2022preEE_electronSS.json.gz: fdc2e8cc4cff809b91216b367f6672924f34c8d09fa8f3540dc644a588b24593
+    data/electron_ss/2022preEE_electronSS_EtDependent.json.gz: 1cb62f3f49235f9b38979db0024ec3bbc68c93d10189b0c13db2820a4eb9d390
+    data/electron_ss/2023postBPix_electronSS.json.gz: 9cd659b30188cfe4669509763c600dd6399f0d8b958383c75fa9903b4def1009
+    data/electron_ss/2023postBPix_electronSS_EtDependent.json.gz: cf4b2b49a5023fe1f9f47e347b5bafccff75016d15272fa26313d786c7311a3f
+    data/electron_ss/2023preBPix_electronSS.json.gz: 6463b0ab032d0708b0aade3378c0f84fc3a2e06de59ea40c0f59866d8a158501
+    data/electron_ss/2023preBPix_electronSS_EtDependent.json.gz: c60ef108823ca8b184969f973197e7eb102341e33d13209bd9ce0b0e70774e59
+    data/lhe_yukawa/as2: 389ed76a2e6304d0cff0abb531d11e5bbdeddd49eb15a27afab47a0169c2159e
+    data/lhe_yukawa/as2.cc: 7e5d6bcb050ed6ab97702cc2721c678579d0bd68058a6a50fc0e82bd878c6176
+    data/lhe_yukawa/build.sh: 5a7b240e0457544b321834496f0ea6835666a37b5f8c0129b8ea19e3358b9dc1
+    data/lhe_yukawa/hplusbottom_5fs_table.txt: 7ccceaf181e396592057da2c8c9a395b7f8a9065265836f2f1808c030b136c66
+    data/lhe_yukawa/hpluscharm_4fs_table.txt: 195b8ba4d66acb81c5bdc40edbe210c0c86c335d059ef1534722f3fb6f57b944
+    data/lhe_yukawa/rundec.f: 3d027f66c96aa1b5042733ac1a650792370fabcfe6d4b12d5910b9de4ac35229
+    data/lhe_yukawa/tab: ad670f2c2ebb5d98a7a51bfc8b3ba93a119678759184ba76cabb08027c8ab34f
+    data/lhe_yukawa/tab.f: 8de00783ec3212384debf2f171396e3ad1cc32089bc3b44675670a72ea6bd87d
+  weights:
+    ? pileup/2022preEE:/cvmfs/cms-griddata.cern.ch/cat/metadata/LUM/Run3-22CDSep23-Summer22-NanoAODv12/2024-01-31/puWeights.json.gz
+    : 5ab93045d188e1e002e9e24d6e602dcf75cb6019d616ff1c0df65bec0f98bb1a
+    ? pileup/2022postEE:/cvmfs/cms-griddata.cern.ch/cat/metadata/LUM/Run3-22EFGSep23-Summer22EE-NanoAODv12/2024-01-31/puWeights.json.gz
+    : e32f30fe154b519e013fda409e746b2512adc58c7f13417bcf36306779c4824f
+    ? pileup/2023preBPix:/cvmfs/cms-griddata.cern.ch/cat/metadata/LUM/Run3-23CSep23-Summer23-NanoAODv12/2024-01-31/puWeights.json.gz
+    : ead2eac900b27931e3a7256f07c1f8619c4c9a7dffac8d64f20c9717309f566e
+    ? pileup/2023postBPix:/cvmfs/cms-griddata.cern.ch/cat/metadata/LUM/Run3-23DSep23-Summer23BPix-NanoAODv12/2024-01-31/puWeights.json.gz
+    : c9012ee4336dcd8790a84f625c9419c05ae0e4abd6084210c76f99a305cd5c64
+    muon/2022preEE:/cvmfs/cms-griddata.cern.ch/cat/metadata/MUO/Run3-22CDSep23-Summer22-NanoAODv12/2025-08-14/muon_Z.json.gz: 07df308866c2903ef95de155def806b3a6e56451783b69a3d0f33afcd55531b7
+    ? muon/2022postEE:/cvmfs/cms-griddata.cern.ch/cat/metadata/MUO/Run3-22EFGSep23-Summer22EE-NanoAODv12/2025-08-14/muon_Z.json.gz
+    : 2d213119a2c80dbb52f4ee72530bd5987d601d3d4d2b431ebb9659b65aff3cf9
+    muon/2023preBPix:/cvmfs/cms-griddata.cern.ch/cat/metadata/MUO/Run3-23CSep23-Summer23-NanoAODv12/2025-08-14/muon_Z.json.gz: a3f4a59a2ad8f901585d293dd39a7738232b3eba0669073dd768f47785e9d9cb
+    ? muon/2023postBPix:/cvmfs/cms-griddata.cern.ch/cat/metadata/MUO/Run3-23DSep23-Summer23BPix-NanoAODv12/2025-08-14/muon_Z.json.gz
+    : f86c823b3548abe822a25d38d432c65951ed69c4f2d4d179864080affe74854b
+    ? electron_id/2022preEE:/cvmfs/cms-griddata.cern.ch/cat/metadata/EGM/Run3-22CDSep23-Summer22-NanoAODv12/2025-10-22/electron.json.gz
+    : 7a6a3ba13e60667a43b3b728b27ceda57bb38a48dac92d53f1ffe028b88ae898
+    ? electron_id/2022postEE:/cvmfs/cms-griddata.cern.ch/cat/metadata/EGM/Run3-22EFGSep23-Summer22EE-NanoAODv12/2025-10-22/electron.json.gz
+    : f1fbc565629ca76085ed82f1f71dd1ed9fd35afc287453cb0cbce5f1a4e6d18f
+    ? electron_id/2023preBPix:/cvmfs/cms-griddata.cern.ch/cat/metadata/EGM/Run3-23CSep23-Summer23-NanoAODv12/2025-10-22/electron.json.gz
+    : 1b3bf33a11a93ea6c024eecc54e213e014386b39fb25f99d11f794cc4e216a55
+    ? electron_id/2023postBPix:/cvmfs/cms-griddata.cern.ch/cat/metadata/EGM/Run3-23DSep23-Summer23BPix-NanoAODv12/2025-10-22/electron.json.gz
+    : 9dc55648f1e6d1fc0832586d9f961d96caedf482a7672c2bf4c8661b26c0a133
+    ? electron_reco/2022preEE:/cvmfs/cms-griddata.cern.ch/cat/metadata/EGM/Run3-22CDSep23-Summer22-NanoAODv12/2025-10-22/electron.json.gz
+    : 7a6a3ba13e60667a43b3b728b27ceda57bb38a48dac92d53f1ffe028b88ae898
+    ? electron_reco/2022postEE:/cvmfs/cms-griddata.cern.ch/cat/metadata/EGM/Run3-22EFGSep23-Summer22EE-NanoAODv12/2025-10-22/electron.json.gz
+    : f1fbc565629ca76085ed82f1f71dd1ed9fd35afc287453cb0cbce5f1a4e6d18f
+    ? electron_reco/2023preBPix:/cvmfs/cms-griddata.cern.ch/cat/metadata/EGM/Run3-23CSep23-Summer23-NanoAODv12/2025-10-22/electron.json.gz
+    : 1b3bf33a11a93ea6c024eecc54e213e014386b39fb25f99d11f794cc4e216a55
+    ? electron_reco/2023postBPix:/cvmfs/cms-griddata.cern.ch/cat/metadata/EGM/Run3-23DSep23-Summer23BPix-NanoAODv12/2025-10-22/electron.json.gz
+    : 9dc55648f1e6d1fc0832586d9f961d96caedf482a7672c2bf4c8661b26c0a133
+    ? ctagging/2022preEE:/cvmfs/cms-griddata.cern.ch/cat/metadata/BTV/Run3-22CDSep23-Summer22-NanoAODv12/2025-08-20/ctagging.json.gz
+    : db5c543f535a6050f55395795a36b21a6004663d386f258dd87ffe2961b8b7c2
+    ? ctagging/2022postEE:/cvmfs/cms-griddata.cern.ch/cat/metadata/BTV/Run3-22EFGSep23-Summer22EE-NanoAODv12/2025-08-20/ctagging.json.gz
+    : f68b9e20aacd5bd3c0ca34d8658198fdfe8a0831b872f9493bbfe07174298a51
+    ? ctagging/2023preBPix:/cvmfs/cms-griddata.cern.ch/cat/metadata/BTV/Run3-23CSep23-Summer23-NanoAODv12/2025-08-20/ctagging.json.gz
+    : ac629e65d64c26c8b82fbef5847682d98b55f2b3e51bda883bd72e6b762f1fad
+    ? ctagging/2023postBPix:/cvmfs/cms-griddata.cern.ch/cat/metadata/BTV/Run3-23DSep23-Summer23BPix-NanoAODv12/2025-08-20/ctagging.json.gz
+    : a81b61967fb4676ddf0b3e06c53453813a9059757a753cc0d3f4c2590846ec83
+    ? ctagging_2d/2022preEE:/eos/cms/store/group/phys_higgs/cmshgg/ingredients/2022/2D_HF_Tagging/flavTaggingSF_2022preEE.json.gz
+    : eb97e34ea6d3dde7cc41c5ff171d17dacbaee29963a92938090cb3f97bbdc6ca
+    ? ctagging_2d/2022postEE:/eos/cms/store/group/phys_higgs/cmshgg/ingredients/2022/2D_HF_Tagging/flavTaggingSF_2022postEE.json.gz
+    : aeca99f69d31a46845032c63c90eaf3d9e39b932340b0ea029ae4a6421b97fb3
+    ? ctagging_2d/2023preBPix:/eos/cms/store/group/phys_higgs/cmshgg/ingredients/2023/2D_HF_Tagging/flavTaggingSF_2023preBPix.json.gz
+    : 62c2ff4c3fd66378080c0cbcf208e28ced0c1158088e09ea33f8b410205e05e6
+    ? ctagging_2d/2023postBPix:/eos/cms/store/group/phys_higgs/cmshgg/ingredients/2023/2D_HF_Tagging/flavTaggingSF_2023postBPix.json.gz
+    : 185ac2b7522aaa68f920e19563484b26f5d423cacb75d902063760d3e74b1d39
+    muon_HWW/2022preEE:data/muon_HWW/2022preEE_muonSF_latinos_HWW.json: fbf976f74734b15a82e09b082a3f7c1ab188867c941f1faba7ac585336b78d9e
+    muon_HWW/2022postEE:data/muon_HWW/2022postEE_muonSF_latinos_HWW.json: 5fcba554fde9e83f67ad670e7d4b3e5c1a258a320ef3cfea58a19cb6be863705
+    muon_HWW/2023preBPix:data/muon_HWW/2023preBPix_muonSF_latinos_HWW.json: 0cb1f0717f3f543b8f8819097b01978cc71743e2d2fa7ebf9c7319d35afc5eb5
+    muon_HWW/2023postBPix:data/muon_HWW/2023postBPix_muonSF_latinos_HWW.json: 95232bce6a895bc973ce1879b016c48b4157ee4a80ea51c42312389619779258
+    electron_HWW/2022preEE:data/electron_HWW/2022preEE_electron.json: 8868dfb90eb2e6be7bf3722edc7d0340d768b56b530f7469fefc584823ebd124
+    electron_HWW/2022postEE:data/electron_HWW/2022postEE_electron.json: b0ad851cf95c3bc726ba8bed6de1d8c2926a9e96feb0560feebd218f52608149
+    electron_HWW/2023preBPix:data/electron_HWW/2023preBPix_electron.json: e4ae892659d5300bd3d3de46d144b50909b393e2ed0f4876214996f604b04ece
+    electron_HWW/2023postBPix:data/electron_HWW/2023postBPix_electron.json: 2935ea58f42804d70383058fe379598a11768ef03c63ce07c010180b7f102db4
+    data/kfactors/Kfactor_Collected_ggHZZ_2l2l_NLO_NNPDF_NarrowWidth_13TeV.root: 809466702b1fda8118d0e15ba4c1f94ef8dcdf1c4a03dc33b4715696bf7105dc
+    data/kfactors/Kfactor_Collected_ggHZZ_2l2l_NNLO_NNPDF_NarrowWidth_13TeV.root: 8a7b95cb328bb89d04f36f190bbf26c53e923b10701c558b52fe3afe671e570a
+    data/kfactors/ZZ_EwkCorrections.dat: 910ea4a377702694d8f95d027085f58f03058be2757ca7d760e93174f1e74e4a
+    negrw:/afs/cern.ch/user/c/cgupta/negrw_model/negrw_models_v2_20261112.joblib: af53567ccfeddeef94c1fa62b3a6ed3c1285937919ced3f7705c565b819155cb

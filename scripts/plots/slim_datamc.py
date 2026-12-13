@@ -5,7 +5,7 @@ Reads the validated slim inventory through SlimInputs (partition/file/chunk/shif
 coverage is proven before any row is used), normalizes MC exactly as the fold
 split and the cards do (split_slim.physics_scales: lumi*xsec/full-generated sumw,
 Route-B stitched scale for arm B; selected-yield negrw renormalization per
-(era, sample) as score_slim/normalize_record), and writes per-variable PNGs, a
+(era, sample) as slim_templates/normalize_record), and writes per-variable PNGs, a
 numbers JSON and a sha256 manifest. Never trains, scores templates, runs Combine
 or writes cards.
 
@@ -299,7 +299,7 @@ def render(path, v, edges, classes_h, nom, total, data, labels, signal):
 
 def run(source, cfg, routeb, arm, scales, variables, region, outdir, show_data=False, syst_band=True,
         partial_label=None, inputs=None, lumi=None):
-    from scripts.combine.score_slim import arm_config
+    from scripts.combine.slim_templates import arm_config
     from scripts.combine.build_cards_from_templates import configure_era
     if show_data and not region.blind_ok:
         raise ValueError('Blinding: data only in a region that excludes the signal argmax channel')
@@ -392,7 +392,7 @@ def main():
     models = None
     if a.model_manifest:
         from analysis.models.registry import FoldModels
-        from scripts.combine.score_slim import arm_config, check_model_binding
+        from scripts.combine.slim_templates import arm_config, check_model_binding
         c2 = arm_config(cfg, a.arm)
         models = FoldModels(a.model_manifest, signature(c2), selection_signature(c2), c2.combine['classes'],
                             a.folds, False, year=a.era, slim_arm=a.arm)

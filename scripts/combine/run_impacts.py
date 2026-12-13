@@ -140,7 +140,7 @@ def main(argv=None):
     p.add_argument('--card', required=True, help='datacard with ABSOLUTE shape paths '
                    '(e.g. fits/full/<group>/combined.txt from run_expected_limits.py)')
     p.add_argument('--input_kind', choices=['synthetic_toy', 'analysis'], required=True)
-    p.add_argument('--mass', type=float, default=125.0)
+    p.add_argument("--mass", type=float, default=125.0, help="Combine -m label only (cards have no mass dependence)")
     p.add_argument('--r_min', type=float, required=True)
     p.add_argument('--r_max', type=float, required=True)
     p.add_argument('--asimov_r', default='1,0', help='comma list of injected r for the Asimov dataset')
