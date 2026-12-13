@@ -38,7 +38,7 @@ datasets:
   - hc_3fs
   - hb_central
 negrw:
-  model: /afs/cern.ch/user/c/cgupta/negrw_model/negrw_models_v2_20261112.joblib
+  model: analysis/data/negrw/negrw_models_v2_20261112.joblib
   datasets:
   - DYto2L_2Jets_10to50
   - DYto2L_2Jets_50
@@ -1046,7 +1046,7 @@ mva:
       - V+Jets
 inference:
   framework: b-hive
-  bhive_path: /eos/user/c/cgupta/HToWW/noctag_slimfw_20261129/bhive_src_4fef173
+  bhive_path: ../b-hive
   bhive_config: HPlusCHToWW_2dcats
   bhive_model_name: SimpleMLP_MultiClass
   batch_size: 4096
@@ -1063,10 +1063,10 @@ inference:
   # labelled STALE. Remove these two entries once new A/B models are registered.
   models:
     A:
-      path: /afs/cern.ch/user/c/cgupta/bhive_prod_20261112_sol/A/registered_20261113/meta.yaml
+      path: analysis/data/models/bhive_prod_20261112_sol/A/registered_20261113/meta.yaml
       stale: trained on the pre-MET-correction tagged selection (13 Nov); retrain on train-mode trees
     B:
-      path: /afs/cern.ch/user/c/cgupta/bhive_prod_20261112_sol/B/registered_20261116/meta.yaml
+      path: analysis/data/models/bhive_prod_20261112_sol/B/registered_20261116/meta.yaml
       stale: trained on the pre-MET-correction tagged selection (16 Nov); retrain on train-mode trees
 combine:
   discriminant: argmax_winner_score
